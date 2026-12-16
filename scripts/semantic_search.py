@@ -184,31 +184,39 @@ def normalize_scores(scores):
 def _dense_knn_verse(conn, query_vec, top_k, bible_id=None, use_context=True):
     """Dense KNN search over verse vectors. Returns [(verse_id, distance), ...]."""
     vec_table = _table_names(use_context)[0]
-    results = conn.execute(
-        f"SELECT verse_id, distance FROM {vec_table} WHERE embedding MATCH ? AND k = ?",
-        [serialize_float32(query_vec), top_k]
-    ).fetchall()
-
+    sql = f"SELECT verse_id, distance FROM {vec_table} WHERE embedding MATCH ? AND k = ?"
+    params = [serialize_float32(query_vec), top_k]
     if bible_id is not None:
-        verse_ids = [r[0] for r in results]
-        if not verse_ids:
-            return []
-        placeholders = ','.join('?' * len(verse_ids))
-        valid = set(r[0] for r in conn.execute(
-            f"SELECT id FROM verse WHERE id IN ({placeholders}) AND bible_id=?",
-            verse_ids + [bible_id]
-        ).fetchall())
-        results = [(vid, dist) for vid, dist in results if vid in valid]
-
-    return results
+        # Restrict the candidate set before ranking. Other translations of the
+        # same passage could otherwise occupy every slot in the global top k.
+        sql += " AND verse_id IN (SELECT id FROM verse WHERE bible_id=?)"
+        params.append(bible_id)
+    return conn.execute(sql, params).fetchall()
 
 
-def _dense_knn_chapter(conn, query_vec, top_k):
-    """Dense KNN search over chapter_vec. Returns [(chapter_id, distance), ...]."""
-    return conn.execute("""
-        SELECT chapter_id, distance FROM chapter_vec
-        WHERE embedding MATCH ? AND k = ?
-    """, [serialize_float32(query_vec), top_k]).fetchall()
+def _chapter_index(conn, bible_id):
+    """Return a scoped index or the verified owner of a legacy single-Bible index."""
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE name='chapter_vec_by_bible'").fetchone():
+        return 'chapter_vec_by_bible', ' AND bible_id=?', [bible_id]
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE name='chapter_vec'").fetchone():
+        owners = conn.execute("""
+            SELECT DISTINCT v.bible_id FROM verse_vec d JOIN verse v ON v.id=d.verse_id
+        """).fetchall()
+        if owners == [(bible_id,)]:
+            return 'chapter_vec', '', []
+    return None
+
+
+def _dense_knn_chapter(conn, query_vec, top_k, bible_id):
+    """Search only the requested edition's chapter vectors."""
+    index = _chapter_index(conn, bible_id)
+    if not index:
+        return []
+    table, scope, params = index
+    return conn.execute(
+        f"SELECT chapter_id, distance FROM {table} WHERE embedding MATCH ? AND k=?{scope}",
+        [serialize_float32(query_vec), top_k, *params]
+    ).fetchall()
 
 
 def _load_sparse(conn, verse_id, use_context=True):
@@ -650,15 +658,20 @@ def find_similar_chapters(book, chapter, top_k=10, bible_id=None, backend='qdran
     else:  # sqlite
         load_sqlite_vec(conn)
 
+        index = _chapter_index(conn, bible_id)
+        if not index:
+            conn.close()
+            return []
+        table, scope, params = index
         row = conn.execute(
-            "SELECT embedding FROM chapter_vec WHERE chapter_id=?", (chapter_id,)
+            f"SELECT embedding FROM {table} WHERE chapter_id=?{scope}", [chapter_id, *params]
         ).fetchone()
         if not row:
             conn.close()
             return []
         query_vec = np.frombuffer(row[0], dtype=np.float32)
 
-        candidates = _dense_knn_chapter(conn, query_vec, top_k + 1)
+        candidates = _dense_knn_chapter(conn, query_vec, top_k + 1, bible_id)
 
         results = []
         for ch_id, dist in candidates:
@@ -675,7 +688,7 @@ def find_similar_chapters(book, chapter, top_k=10, bible_id=None, backend='qdran
     return results
 
 
-def search_chapters(text, top_k=10, backend='qdrant'):
+def search_chapters(text, top_k=10, backend='qdrant', bible_id=None):
     """Search for chapters by meaning using free text query."""
     q_dense, _, _ = encode_query(text)
 
@@ -694,7 +707,9 @@ def search_chapters(text, top_k=10, backend='qdrant'):
     else:  # sqlite
         load_sqlite_vec(conn)
 
-        candidates = _dense_knn_chapter(conn, q_dense, top_k)
+        if bible_id is None:
+            bible_id = default_bible_id()
+        candidates = _dense_knn_chapter(conn, q_dense, top_k, bible_id)
 
         results = []
         for ch_id, dist in candidates:
@@ -757,7 +772,7 @@ def hierarchical_search(text, top_chapters=5, top_verses=10, bible_id=None, use_
     else:  # sqlite
         load_sqlite_vec(conn)
 
-        ch_candidates = _dense_knn_chapter(conn, q_dense, top_chapters)
+        ch_candidates = _dense_knn_chapter(conn, q_dense, top_chapters, bible_id)
 
         results = []
         for ch_id, ch_dist in ch_candidates:

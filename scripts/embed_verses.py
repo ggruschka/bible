@@ -402,17 +402,37 @@ def create_vec_tables(conn):
         )
     """)
     conn.execute(f"""
-        CREATE VIRTUAL TABLE IF NOT EXISTS chapter_vec USING vec0(
-            chapter_id INTEGER PRIMARY KEY,
-            embedding float[{DENSE_DIM}] distance_metric=cosine
-        )
-    """)
-    conn.execute(f"""
         CREATE VIRTUAL TABLE IF NOT EXISTS verse_vec_noctx USING vec0(
             verse_id INTEGER PRIMARY KEY,
             embedding float[{DENSE_DIM}] distance_metric=cosine
         )
     """)
+    # Chapter IDs, unlike verse IDs, are shared across editions. Copy the
+    # historical single-edition vectors once, before indexing another Bible.
+    # Keep the original chapter_vec intact for older readers and rollback.
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE name='chapter_vec_by_bible'").fetchone():
+        return
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute(f"""
+            CREATE VIRTUAL TABLE chapter_vec_by_bible USING vec0(
+                bible_id INTEGER PARTITION KEY,
+                chapter_id INTEGER,
+                embedding float[{DENSE_DIM}] distance_metric=cosine
+            )
+        """)
+        if (conn.execute("SELECT 1 FROM sqlite_master WHERE name='chapter_vec'").fetchone()
+                and conn.execute("SELECT 1 FROM chapter_vec LIMIT 1").fetchone()):
+            owners = conn.execute("""
+                SELECT DISTINCT v.bible_id FROM verse_vec d
+                JOIN verse v ON v.id = d.verse_id
+            """).fetchall()
+            if len(owners) != 1:
+                raise ValueError("Cannot identify a unique Bible for legacy chapter vectors")
+            conn.execute("""
+                INSERT INTO chapter_vec_by_bible (bible_id, chapter_id, embedding)
+                SELECT ?, chapter_id, embedding FROM chapter_vec
+            """, owners[0])
 
 
 def create_regular_tables(conn):
@@ -585,18 +605,135 @@ def get_bible_id(conn, bible_id):
     return row
 
 
-def get_existing_verse_ids(conn, verse_ids, table='verse_sparse'):
-    """Check which verse_ids already have embeddings (sqlite backend)."""
-    existing = set()
-    for i in range(0, len(verse_ids), 500):
-        batch = verse_ids[i:i+500]
-        placeholders = ','.join('?' * len(batch))
-        rows = conn.execute(
-            f"SELECT verse_id FROM {table} WHERE verse_id IN ({placeholders})",
-            batch
-        ).fetchall()
-        existing.update(r[0] for r in rows)
-    return existing
+def get_existing_verse_ids(conn, bible_id, use_context=True):
+    """Only skip rows with all three representations for this Bible."""
+    suffix = '' if use_context else '_noctx'
+    return {vid for vid, in conn.execute(f"""
+        SELECT d.verse_id FROM verse_vec{suffix} d
+        JOIN verse v ON v.id = d.verse_id
+        JOIN verse_sparse{suffix} s ON s.verse_id = v.id
+        JOIN verse_colbert{suffix} c ON c.verse_id = v.id
+        WHERE v.bible_id = ?
+    """, (bible_id,))}
+
+
+def store_chapter_vectors(conn, bible_id, chapter_vectors):
+    """Replace only the selected Bible's changed chapters in one transaction."""
+    if not chapter_vectors:
+        return
+    changed = {ch_id for ch_id, _, _ in chapter_vectors}
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        old = conn.execute("""
+            SELECT rowid, chapter_id FROM chapter_vec_by_bible WHERE bible_id=?
+        """, (bible_id,)).fetchall()
+        conn.executemany("DELETE FROM chapter_vec_by_bible WHERE rowid=?",
+                         [(rowid,) for rowid, ch_id in old if ch_id in changed])
+        conn.executemany("""
+            INSERT INTO chapter_vec_by_bible (bible_id, chapter_id, embedding)
+            VALUES (?, ?, ?)
+        """, ((bible_id, ch_id, serialize_float32(vec)) for ch_id, vec, _ in chapter_vectors))
+
+
+def _chapter_dense(results):
+    """Length-weighted, L2-normalized mean of contextual verse vectors."""
+    weights = np.array([r['num_tokens'] for r in results], dtype=np.float32)
+    weights /= weights.sum()
+    dense = np.zeros(DENSE_DIM, dtype=np.float32)
+    for weight, result in zip(weights, results):
+        dense += weight * result['dense']
+    norm = np.linalg.norm(dense)
+    if norm > 0:
+        dense /= norm
+    return dense
+
+
+def refresh_chapters(conn, bible_id, chapter_ids):
+    """Refresh complete SQLite indexes for changed chapters in the caller's transaction.
+
+    An unindexed edition needs no work. Refuse a partial index or missing print
+    order so the caller can roll back the text edits together with the vectors.
+    """
+    selected = set(chapter_ids)
+    if not selected:
+        return 0
+    if not conn.in_transaction:
+        raise ValueError("Chapter refresh requires an active transaction")
+
+    tables = {name for name, in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if (tables.intersection({'verse_vec', 'verse_vec_noctx', 'chapter_vec_by_bible'})
+            and not conn.execute("SELECT 1 FROM pragma_module_list WHERE name='vec0'").fetchone()):
+        load_sqlite_vec(conn)
+
+    # These six tables have globally unique verse_id primary keys. Matching
+    # counts after joining to this edition prove that every verse is covered.
+    # CROSS JOIN keeps the vector scan outermost. Otherwise SQLite can read
+    # an entire vec0 chunk once per verse just to count the IDs.
+    counts = {}
+    for suffix in ('', '_noctx'):
+        for base in ('verse_vec', 'verse_sparse', 'verse_colbert'):
+            table = base + suffix
+            counts[table] = conn.execute(f"""
+                SELECT COUNT(*) FROM {table} d CROSS JOIN verse v ON v.id=d.verse_id
+                WHERE v.bible_id=?
+            """, (bible_id,)).fetchone()[0] if table in tables else 0
+    # Chapter IDs are shared across editions. Only use rowids resolved from
+    # this edition's partition, never the unscoped legacy chapter_vec table.
+    indexed = []
+    if 'chapter_vec_by_bible' in tables:
+        indexed = conn.execute("""
+            SELECT chapter_id, rowid FROM chapter_vec_by_bible WHERE bible_id=?
+        """, (bible_id,)).fetchall()
+    if not indexed and not any(counts.values()):
+        return 0
+    expected = dict(conn.execute("""
+        SELECT chapter_id, COUNT(*) FROM verse WHERE bible_id=? GROUP BY chapter_id
+    """, (bible_id,)))
+    rowids = dict(indexed)
+    verse_count = sum(expected.values())
+    if (not all(n == verse_count for n in counts.values())
+            or len(indexed) != len(expected) or rowids.keys() != expected.keys()):
+        raise ValueError(f"Incomplete SQLite embeddings for bible_id={bible_id}: {counts}, "
+                         f"chapters={len(indexed)}")
+    if not selected.issubset(expected):
+        raise ValueError(f"Unknown chapters for bible_id={bible_id}: {selected - expected.keys()}")
+
+    chapters = {}
+    placeholders = ','.join('?' for _ in selected)
+    seen = set()
+    for cid, vid, text, sequence in conn.execute(f"""
+        SELECT v.chapter_id, v.id, v.text_clean, s.sequence
+        FROM verse v LEFT JOIN verse_source s ON s.verse_id=v.id
+        WHERE v.bible_id=? AND v.chapter_id IN ({placeholders}) ORDER BY s.sequence
+    """, (bible_id, *selected)):
+        if not text or not text.strip() or sequence is None or sequence in seen:
+            raise ValueError(f"Missing text or ambiguous print order for verse {vid}")
+        seen.add(sequence)
+        chapters.setdefault(cid, []).append((vid, text))
+
+    device = 'cuda' if torch.cuda.is_available() else 'cpu'
+    model = load_model(device)
+    for cid, verses in chapters.items():
+        for suffix, encode in (('', encode_chapter), ('_noctx', encode_batch_nocontext)):
+            results = encode(*model, verses, device)
+            if [r['verse_id'] for r in results] != [vid for vid, _ in verses]:
+                raise ValueError(f"Incomplete verse_vec{suffix} output for chapter {cid}")
+            for r in results:
+                vid = r['verse_id']
+                if (r['num_tokens'] <= 0 or r['colbert'].shape != (r['num_tokens'], DENSE_DIM)
+                        or not np.isfinite(r['dense']).all() or not np.isfinite(r['colbert']).all()):
+                    raise ValueError(f"Invalid embedding for verse {vid}")
+                conn.execute(f"UPDATE verse_vec{suffix} SET embedding=? WHERE verse_id=?",
+                             (serialize_float32(r['dense']), vid))
+                conn.execute(f"UPDATE verse_sparse{suffix} SET weights=? WHERE verse_id=?",
+                             (json.dumps(r['sparse'], allow_nan=False), vid))
+                conn.execute(f"""UPDATE verse_colbert{suffix}
+                    SET num_tokens=?, token_embeddings=? WHERE verse_id=?""",
+                             (r['num_tokens'], r['colbert'].astype(np.float16, copy=False).tobytes(), vid))
+            if not suffix:
+                conn.execute("UPDATE chapter_vec_by_bible SET embedding=? WHERE rowid=?",
+                             (serialize_float32(_chapter_dense(results)), rowids[cid]))
+    return len(chapters)
 
 
 def main():
@@ -605,7 +742,8 @@ def main():
                         help='Storage backend (default: qdrant)')
     parser.add_argument('--bible-id', type=int, default=None, help='Bible ID to embed')
     parser.add_argument('--device', choices=['cuda', 'cpu'], default=None, help='Force device')
-    parser.add_argument('--force', action='store_true', help='Drop and recreate embeddings')
+    parser.add_argument('--force', action='store_true',
+                        help='Recompute selected SQLite Bible or recreate all Qdrant collections')
     args = parser.parse_args()
 
     backend = args.backend
@@ -630,6 +768,10 @@ def main():
     conn.execute("PRAGMA journal_mode = WAL")
     conn.execute("PRAGMA foreign_keys = ON")
 
+    if backend == 'sqlite' and args.bible_id is None and conn.execute(
+        "SELECT COUNT(DISTINCT bible_id) FROM verse"
+    ).fetchone()[0] > 1:
+        parser.error("Choose --bible-id when the database contains multiple Bibles")
     bible_id, bible_name = get_bible_id(conn, args.bible_id)
     print(f"Embedding Bible: {bible_name} (id={bible_id}), backend={backend}")
 
@@ -658,13 +800,16 @@ def main():
             sys.exit(1)
         create_qdrant_collections(qclient, force=args.force)
 
-    # Load all verses grouped by chapter
-    rows = conn.execute("""
+    # Late chunking follows the printed chapter order, including John 18:24.
+    printed = conn.execute("SELECT 1 FROM sqlite_master WHERE name='verse_source'").fetchone()
+    join = "LEFT JOIN verse_source s ON s.verse_id=v.id" if printed else ""
+    order = "COALESCE(s.sequence, v.verse_number)" if printed else "v.verse_number"
+    rows = conn.execute(f"""
         SELECT v.id, v.book_id, v.chapter_number, v.verse_number, v.text_clean,
                v.chapter_id
-        FROM verse v
+        FROM verse v {join}
         WHERE v.bible_id = ?
-        ORDER BY v.book_id, v.chapter_number, v.verse_number
+        ORDER BY v.book_id, v.chapter_number, {order}
     """, (bible_id,)).fetchall()
 
     if not rows:
@@ -691,44 +836,27 @@ def main():
     total_chapters = len(chapters)
     print(f"Found {total_verses} verses in {total_chapters} chapters")
 
-    # Check existing embeddings
-    all_verse_ids = [r[0] for r in rows]
-    if args.force:
-        if backend == 'sqlite':
-            print("Force mode: clearing existing sqlite embeddings...")
-            for vid in all_verse_ids:
-                conn.execute("DELETE FROM verse_vec WHERE verse_id=?", (vid,))
-                conn.execute("DELETE FROM verse_vec_noctx WHERE verse_id=?", (vid,))
-            conn.execute(
-                "DELETE FROM verse_sparse WHERE verse_id IN "
-                "(SELECT id FROM verse WHERE bible_id=?)", (bible_id,)
-            )
-            conn.execute(
-                "DELETE FROM verse_colbert WHERE verse_id IN "
-                "(SELECT id FROM verse WHERE bible_id=?)", (bible_id,)
-            )
-            conn.execute(
-                "DELETE FROM verse_sparse_noctx WHERE verse_id IN "
-                "(SELECT id FROM verse WHERE bible_id=?)", (bible_id,)
-            )
-            conn.execute(
-                "DELETE FROM verse_colbert_noctx WHERE verse_id IN "
-                "(SELECT id FROM verse WHERE bible_id=?)", (bible_id,)
-            )
-            conn.execute(
-                "DELETE FROM chapter_vec WHERE chapter_id IN "
-                "(SELECT DISTINCT chapter_id FROM verse WHERE bible_id=?)", (bible_id,)
-            )
+    # Regenerate SQLite rows in batches without clearing existing data first.
+    existing = existing_noctx = existing_chapters = set()
+    if backend == 'sqlite' and not args.force:
+        existing = get_existing_verse_ids(conn, bible_id)
+        existing_noctx = get_existing_verse_ids(conn, bible_id, use_context=False)
+        existing_chapters = {cid for cid, in conn.execute(
+            "SELECT chapter_id FROM chapter_vec_by_bible WHERE bible_id=?", (bible_id,)
+        )}
+        if (len(existing) == len(existing_noctx) == total_verses
+                and all(cid in existing_chapters for _, _, cid in chapters)):
+            print("All SQLite embeddings are already present.")
+            conn.execute("""UPDATE import_log SET status='completed', records=0,
+                          message=?, finished_at=datetime('now') WHERE id=?""",
+                         (f'Skipped complete SQLite index for bible_id={bible_id}', log_id))
             conn.commit()
-        # Qdrant already cleared by create_qdrant_collections(force=True)
-        existing = set()
-    else:
-        if backend == 'sqlite':
-            existing = get_existing_verse_ids(conn, all_verse_ids)
-        else:
-            existing = get_existing_qdrant_ids(qclient, 'verses_ctx')
-        if existing:
-            print(f"  {len(existing)} context-aware embeddings exist, will skip")
+            conn.close()
+            return
+    elif backend == 'qdrant' and not args.force:
+        existing = get_existing_qdrant_ids(qclient, 'verses_ctx')
+    if existing:
+        print(f"  {len(existing)} context-aware embeddings exist, will skip")
 
     # Load model
     model, tokenizer, sparse_linear, colbert_linear = load_model(device)
@@ -748,15 +876,9 @@ def main():
 
     chapter_items = list(chapters.items())
     for ci, ((book_id, ch_num, ch_id), verses) in enumerate(chapter_items):
-        # Filter out already-embedded verses
-        if not args.force:
-            verses_to_embed = [(vid, text) for vid, text in verses if vid not in existing]
-            all_in_chapter = verses  # need all for chapter vector even if some exist
-        else:
-            verses_to_embed = verses
-            all_in_chapter = verses
-
-        if not verses_to_embed and not args.force:
+        # A previous run may have committed the verses but not yet the chapters.
+        if ((backend != 'sqlite' or ch_id in existing_chapters)
+                and all(vid in existing for vid, _ in verses)):
             if ci % 200 == 0:
                 print(f"  Chapter {ci+1}/{total_chapters} (skipped)")
             continue
@@ -764,16 +886,11 @@ def main():
         # Encode chapter (always encode full chapter for context)
         verse_results = encode_chapter(
             model, tokenizer, sparse_linear, colbert_linear,
-            all_in_chapter, device
+            verses, device
         )
 
         # Separate: verse embeddings + chapter vector
-        verse_dense_vecs = []
-        verse_lengths = []
         for vr in verse_results:
-            verse_dense_vecs.append(vr['dense'])
-            verse_lengths.append(vr['num_tokens'])
-
             # Only store if this verse needs embedding
             if vr['verse_id'] in existing:
                 continue
@@ -790,18 +907,8 @@ def main():
                 qdrant_batch.append(make_verse_point(vr, bible_id, verse_meta))
             embedded_count += 1
 
-        # Chapter dense = length-weighted mean of verse dense vectors
-        if verse_dense_vecs:
-            weights = np.array(verse_lengths, dtype=np.float32)
-            weights /= weights.sum()
-            chapter_dense = np.zeros(DENSE_DIM, dtype=np.float32)
-            for w, v in zip(weights, verse_dense_vecs):
-                chapter_dense += w * v
-            # L2-normalize
-            norm = np.linalg.norm(chapter_dense)
-            if norm > 0:
-                chapter_dense /= norm
-            chapter_vectors.append((ch_id, chapter_dense, book_id))
+        if verse_results:
+            chapter_vectors.append((ch_id, _chapter_dense(verse_results), book_id))
 
         # Flush batches
         if backend == 'sqlite':
@@ -834,12 +941,7 @@ def main():
     # Insert chapter vectors
     print(f"Inserting {len(chapter_vectors)} chapter vectors...")
     if backend == 'sqlite':
-        for ch_id, ch_vec, _book_id in chapter_vectors:
-            conn.execute(
-                "INSERT OR REPLACE INTO chapter_vec (chapter_id, embedding) VALUES (?, ?)",
-                (ch_id, serialize_float32(ch_vec))
-            )
-        conn.commit()
+        store_chapter_vectors(conn, bible_id, chapter_vectors)
     else:
         ch_points = [make_chapter_point(ch_id, ch_vec, bible_id, book_id)
                      for ch_id, ch_vec, book_id in chapter_vectors]
@@ -852,7 +954,7 @@ def main():
     conn.execute(
         "UPDATE import_log SET status=?, records=?, message=?, finished_at=datetime('now') WHERE id=?",
         ('completed', embedded_count,
-         f'BGE-M3 context-aware ({backend}): {embedded_count} verses, {len(chapter_vectors)} chapters in {ctx_elapsed:.1f}s',
+         f'BGE-M3 context-aware ({backend}, bible_id={bible_id}): {embedded_count} verses, {len(chapter_vectors)} chapters in {ctx_elapsed:.1f}s',
          log_id)
     )
     conn.commit()
@@ -868,9 +970,7 @@ def main():
     print("Context-free pass (independent verse encoding)...")
 
     # Check existing noctx embeddings
-    if backend == 'sqlite':
-        existing_noctx = get_existing_verse_ids(conn, all_verse_ids, table='verse_sparse_noctx')
-    else:
+    if backend == 'qdrant':
         existing_noctx = get_existing_qdrant_ids(qclient, 'verses_noctx')
     if existing_noctx and not args.force:
         print(f"  {len(existing_noctx)} context-free embeddings exist, will skip")
@@ -957,7 +1057,7 @@ def main():
         conn.execute(
             "UPDATE import_log SET status=?, records=?, message=?, finished_at=datetime('now') WHERE id=?",
             ('completed', noctx_count,
-             f'BGE-M3 context-free ({backend}): {noctx_count} verses in {noctx_elapsed:.1f}s',
+             f'BGE-M3 context-free ({backend}, bible_id={bible_id}): {noctx_count} verses in {noctx_elapsed:.1f}s',
              noctx_log_id)
         )
         conn.commit()
@@ -985,9 +1085,11 @@ def main():
 
 def _flush_batches(conn, vec_batch, sparse_batch, colbert_batch):
     """Insert accumulated context-aware embeddings into the database."""
+    # vec0 does not implement INSERT OR REPLACE for an existing primary key.
+    conn.executemany("DELETE FROM verse_vec WHERE verse_id=?", ((vid,) for vid, _ in vec_batch))
     for vid, emb in vec_batch:
         conn.execute(
-            "INSERT OR REPLACE INTO verse_vec (verse_id, embedding) VALUES (?, ?)",
+            "INSERT INTO verse_vec (verse_id, embedding) VALUES (?, ?)",
             (vid, emb)
         )
     conn.executemany(
@@ -1003,9 +1105,10 @@ def _flush_batches(conn, vec_batch, sparse_batch, colbert_batch):
 
 def _flush_batches_noctx(conn, vec_batch, sparse_batch, colbert_batch):
     """Insert accumulated context-free embeddings into the database."""
+    conn.executemany("DELETE FROM verse_vec_noctx WHERE verse_id=?", ((vid,) for vid, _ in vec_batch))
     for vid, emb in vec_batch:
         conn.execute(
-            "INSERT OR REPLACE INTO verse_vec_noctx (verse_id, embedding) VALUES (?, ?)",
+            "INSERT INTO verse_vec_noctx (verse_id, embedding) VALUES (?, ?)",
             (vid, emb)
         )
     conn.executemany(

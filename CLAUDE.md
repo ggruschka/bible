@@ -31,12 +31,12 @@ Cross-references, footnotes, and section headings all use `(book_id, chapter, ve
 - BGE-M3 dual-mode embeddings: context-aware (late chunking) + context-free (independent)
 - Dual backend: Qdrant server (default) + sqlite-vec (fallback, requires --backend sqlite)
 - Semantic search with hybrid scoring (dense + sparse → RRF fusion → ColBERT rescore)
-- No footnotes, commentaries, or section headings imported yet
-- PDF extraction approach for v28 still TBD
+- Corrección 28 provides 13,081 verse notes and two introduction notes. See README.md and db/straubinger_c28_review.csv.
+- The default edition is Straubinger (Corrección 28), 35,816 passages from the January 2024 PDF. SWORD remains available in the Edición selector. Both have separate SQLite search indexes.
 
 ## Database Schema: `db/schema.sql`
 
-78 books (73 Catholic canon + 5 appendiceal for multi-Bible support). 24 tables in schema.sql (+ 3 sqlite-vec virtual tables created at runtime by `embed_verses.py`). Optionally, 3 Qdrant collections (`verses_ctx`, `verses_noctx`, `chapters`) for vector search via Qdrant server.
+78 books (73 Catholic canon + 5 appendiceal for multi-Bible support). 26 ordinary tables and one FTS5 table in schema.sql. The edition-specific `chapter_introduction` table places the Letter of Jeremiah preface before Baruch 6 in Corrección 28. SQLite uses `chapter_vec_by_bible` to separate chapter embeddings by edition and preserves the single-edition `chapter_vec` on upgrade.
 
 Key design decisions:
 - **Multi-Bible ready**: `verse` has `bible_id` FK. `bible` entries are created by import scripts, not pre-seeded.
@@ -51,8 +51,10 @@ Key design decisions:
 ```bash
 python3 scripts/create_db.py        # Schema + seed 78 books, chapters, psalm maps (no Bible entries)
 python3 scripts/import_sword.py     # Import SWORD SpaPlatense Bible (requires pysword)
+python3 scripts/import_straubinger_notes.py --pdf "Biblia Straubinger version 28.pdf" --apply  # Back up and add notes
+python3 scripts/import_straubinger_text.py --pdf "Biblia Straubinger version 28.pdf" --apply  # Back up and add text
 python3 scripts/import_crossrefs.py # Import cross-references from OpenBible.info
-python3 scripts/embed_verses.py     # BGE-M3 embeddings (--backend sqlite|qdrant, requires GPU, optional deps)
+python3 scripts/embed_verses.py --backend sqlite --bible-id 2  # Use actual edition ID
 python3 scripts/validate_db.py      # Run DB integrity checks
 python3 scripts/query_bible.py      # Query utilities
 python3 scripts/semantic_search.py  # Semantic search CLI demo (requires embeddings)
@@ -60,7 +62,7 @@ python3 scripts/semantic_search.py  # Semantic search CLI demo (requires embeddi
 
 ## No External Dependencies
 
-Pure Python 3 stdlib (sqlite3, re, csv, json, urllib, zipfile). No pip packages needed for core functionality. `pysword` is required only for the SWORD import script.
+The query layer uses Python's standard library. The SWORD importer requires `pysword`. The optional Corrección 28 importer uses `PyMuPDF==1.28.2`.
 
 ### Optional: Embedding & Semantic Search
 

@@ -61,6 +61,30 @@ CREATE TABLE IF NOT EXISTS verse (
 CREATE INDEX IF NOT EXISTS idx_verse_book_chapter ON verse(book_id, chapter_number);
 CREATE INDEX IF NOT EXISTS idx_verse_bible ON verse(bible_id);
 
+-- Page references and reading order for editions with a print source.
+-- A range such as Sir 29:16–18 has just one verse row.
+CREATE TABLE IF NOT EXISTS verse_source (
+    verse_id        INTEGER PRIMARY KEY REFERENCES verse(id) ON DELETE CASCADE,
+    sequence        INTEGER NOT NULL,
+    page_start      INTEGER NOT NULL,
+    page_end        INTEGER NOT NULL CHECK (page_end >= page_start),
+    printed_label   TEXT,    -- NULL for an inferred boundary
+    verse_end       INTEGER,
+    editorial       TEXT     -- printed omission or direction, excluded from search
+);
+
+-- A printed introduction belongs to one edition and precedes its chapter.
+-- It is separate from the numbered text and shared commentary.
+CREATE TABLE IF NOT EXISTS chapter_introduction (
+    bible_id        INTEGER NOT NULL REFERENCES bible(id) ON DELETE CASCADE,
+    chapter_id      INTEGER NOT NULL REFERENCES chapter(id) ON DELETE CASCADE,
+    heading         TEXT NOT NULL,
+    title           TEXT NOT NULL,
+    text            TEXT NOT NULL,
+    page            INTEGER NOT NULL CHECK (page > 0),
+    PRIMARY KEY (bible_id, chapter_id)
+);
+
 -- FTS5 virtual table for full-text search
 CREATE VIRTUAL TABLE IF NOT EXISTS verse_fts USING fts5(
     text_clean,
@@ -135,15 +159,31 @@ CREATE TABLE IF NOT EXISTS footnote (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     source_id       INTEGER NOT NULL REFERENCES commentary_source(id),
     book_id         INTEGER NOT NULL REFERENCES book(id),
-    chapter_number  INTEGER NOT NULL,
-    verse_start     INTEGER NOT NULL,
+    chapter_number  INTEGER,          -- NULL for a book introduction
+    verse_start     INTEGER,
     verse_end       INTEGER,          -- NULL if single verse
     text            TEXT NOT NULL,
-    UNIQUE(source_id, book_id, chapter_number, verse_start)
+    source_number   INTEGER,          -- stable order within the source, including gaps
+    source_ref      TEXT,             -- source numbering, e.g. Ps.9b.3
+    page_start      INTEGER,
+    page_end        INTEGER,
+    CHECK ((chapter_number IS NULL) = (verse_start IS NULL)),
+    CHECK (verse_end IS NULL OR (verse_start IS NOT NULL AND verse_end > verse_start)),
+    UNIQUE(source_id, source_number)
 );
 
 CREATE INDEX IF NOT EXISTS idx_footnote_verse
     ON footnote(book_id, chapter_number, verse_start);
+
+-- A Bible can merge two verses or leave a verse out. Keep the shared
+-- address on the note and only use this extra placement in that Bible.
+CREATE TABLE IF NOT EXISTS footnote_placement (
+    footnote_id     INTEGER NOT NULL REFERENCES footnote(id) ON DELETE CASCADE,
+    bible_id        INTEGER NOT NULL REFERENCES bible(id),
+    verse_number    INTEGER NOT NULL,
+    reason          TEXT NOT NULL CHECK (reason IN ('merged', 'omitted', 'split')),
+    PRIMARY KEY (footnote_id, bible_id)
+);
 
 CREATE TABLE IF NOT EXISTS commentary (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,

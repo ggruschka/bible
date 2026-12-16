@@ -2,6 +2,10 @@
 bible.db
 bible.db-wal
 bible.db-shm
+bible.db-journal
+
+# Local comparison report includes verse texts, PDF excerpts and source paths
+/audit-output/
 
 # Qdrant vector storage (rebuild with embed_verses.py --backend qdrant)
 qdrant_data/
@@ -21,6 +25,7 @@ straubinger-v28-clean.md
 data/
 
 # Python
+.venv/
 __pycache__/
 *.pyc
 *.pyo

@@ -8,13 +8,101 @@ cross-reference integrity, and FTS synchronization.
 
 import sqlite3
 import os
+from pathlib import Path
 
 DB_PATH = os.path.join(os.path.dirname(__file__), '..', 'bible.db')
 
 
+def validate_fts(conn, editions, check):
+    """Compare the indexed text and reference of every verse to its edition."""
+    indexed = {bid: (total, unique, stale) for bid, total, unique, stale in conn.execute("""
+        SELECT f.bible_id, COUNT(*), COUNT(DISTINCT f.verse_id),
+               SUM(v.id IS NULL OR v.bible_id IS NOT f.bible_id
+                   OR v.book_id IS NOT f.book_id OR v.chapter_number IS NOT f.chapter_number
+                   OR v.verse_number IS NOT f.verse_number OR v.text_clean IS NOT f.text_clean)
+        FROM verse_fts f LEFT JOIN verse v ON v.id=f.verse_id
+        GROUP BY f.bible_id
+    """)}
+    for bid, name, language, count in editions:
+        total, unique, stale = indexed.pop(bid, (0, 0, 0))
+        check(f"{name}: FTS5 matches verses", total == unique == count and stale == 0,
+              f"rows={total}, distinct={unique}, verses={count}, stale={stale}")
+        if language == 'es' and count >= 30000:
+            results = conn.execute("""
+                SELECT COUNT(*) FROM verse_fts WHERE text_clean MATCH 'pastor' AND bible_id=?
+            """, (bid,)).fetchone()[0]
+            check(f"{name}: FTS5 search works", results > 0, f"'pastor' → {results} results")
+    check("No FTS5 rows for unknown or empty Bibles", not indexed, f"extra={sum(r[0] for r in indexed.values())}")
+
+
+def validate_sqlite_embeddings(conn, editions, check, warn):
+    """Check optional SQLite embeddings without loading any model."""
+    try:
+        import sqlite_vec
+        conn.enable_load_extension(True)
+        try:
+            sqlite_vec.load(conn)
+        finally:
+            conn.enable_load_extension(False)
+    except (ImportError, OSError, AttributeError, sqlite3.Error) as exc:
+        warn("sqlite-vec extension not available — skipping embedding checks", str(exc))
+        return
+
+    tables = {name for name, in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    # Verse IDs are global. A left join also detects vectors for deleted verses.
+    counts = {}
+    for suffix in ('', '_noctx'):
+        for base in ('verse_vec', 'verse_sparse', 'verse_colbert'):
+            table = base + suffix
+            counts[table] = {}
+            if table not in tables:
+                continue
+            counts[table] = dict(conn.execute(f"""
+                SELECT v.bible_id, COUNT(*) FROM {table} d
+                LEFT JOIN verse v ON v.id=d.verse_id GROUP BY v.bible_id
+            """))
+            orphans = counts[table].pop(None, 0)
+            check(f"{table} has no orphan rows", orphans == 0, f"got {orphans}")
+
+    # Chapters are shared between editions. A legacy index belongs to the
+    # unique edition with context-aware verse vectors, regardless of its size.
+    chapters = {}
+    if 'chapter_vec_by_bible' in tables:
+        for bid, cid in conn.execute("SELECT bible_id, chapter_id FROM chapter_vec_by_bible"):
+            chapters.setdefault(bid, []).append(cid)
+    elif 'chapter_vec' in tables:
+        legacy = [cid for cid, in conn.execute("SELECT chapter_id FROM chapter_vec")]
+        if legacy:
+            owners = list(counts['verse_vec'])
+            check("Legacy chapter vectors have one identifiable Bible", len(owners) == 1)
+            if len(owners) == 1:
+                chapters[owners[0]] = legacy
+
+    for bid, name, _, count in editions:
+        indexed = chapters.pop(bid, [])
+        for suffix, label in (('', 'context-aware'), ('_noctx', 'context-free')):
+            sizes = {base: counts[base + suffix].get(bid, 0)
+                     for base in ('verse_vec', 'verse_sparse', 'verse_colbert')}
+            if not any(sizes.values()) and (suffix or not indexed):
+                warn(f"{name}: no {label} SQLite embeddings",
+                     f"run embed_verses.py --backend sqlite --bible-id {bid}")
+                continue
+            check(f"{name}: {label} verse coverage", all(n == count for n in sizes.values()),
+                  f"verses={count}, dense={sizes['verse_vec']}, sparse={sizes['verse_sparse']}, "
+                  f"ColBERT={sizes['verse_colbert']}")
+            if not suffix:
+                expected = {cid for cid, in conn.execute(
+                    "SELECT DISTINCT chapter_id FROM verse WHERE bible_id=?", (bid,)
+                )}
+                check(f"{name}: chapter vector coverage",
+                      len(indexed) == len(expected) and set(indexed) == expected,
+                      f"rows={len(indexed)}, distinct={len(set(indexed))}, chapters={len(expected)}")
+    check("No chapter vectors for unknown or empty Bibles", not chapters)
+
+
 def validate():
     """Run all validation checks."""
-    conn = sqlite3.connect(os.path.abspath(DB_PATH))
+    conn = sqlite3.connect(Path(DB_PATH).resolve().as_uri() + '?mode=ro', uri=True)
     passed = 0
     failed = 0
     warnings = 0
@@ -35,11 +123,11 @@ def validate():
         suffix = f" — {detail}" if detail else ""
         print(f"  [WARN] {name}{suffix}")
 
-    # Get the primary bible ID (the one with actual verse data)
-    bid_row = conn.execute(
-        "SELECT bible_id FROM verse GROUP BY bible_id ORDER BY COUNT(*) DESC LIMIT 1"
-    ).fetchone()
-    bid = bid_row[0] if bid_row else None
+    editions = conn.execute("""
+        SELECT b.id, b.name, b.language, COUNT(*) FROM bible b JOIN verse v ON v.bible_id=b.id
+        GROUP BY b.id ORDER BY COUNT(*) DESC, b.id
+    """).fetchall()
+    bid = editions[0][0] if editions else None
 
     # ─── Structure Checks ───
     print("\n=== Structure ===")
@@ -108,6 +196,73 @@ def validate():
             "SELECT COUNT(*) FROM footnote WHERE text IS NULL OR text = ''").fetchone()[0]
         check("No empty footnotes", empty_fn == 0, f"got {empty_fn}")
 
+        c28 = conn.execute(
+            "SELECT id FROM commentary_source WHERE name='Straubinger · Corrección 28'"
+        ).fetchone()
+        if c28:
+            stats = conn.execute("""
+                SELECT COUNT(*), COUNT(DISTINCT book_id), COUNT(*) - COUNT(verse_start),
+                       COUNT(verse_end), SUM(page_end > page_start)
+                FROM footnote WHERE source_id=?
+            """, c28).fetchone()
+            check("C28 notes, books, introductions, ranges, page breaks",
+                  stats == (13083, 73, 2, 873, 815), f"got {stats}")
+            missing = conn.execute("""
+                SELECT COUNT(*) FROM footnote f
+                LEFT JOIN bible b ON b.name='Straubinger (SWORD)'
+                LEFT JOIN footnote_placement p ON p.footnote_id=f.id AND p.bible_id=b.id
+                WHERE f.source_id=? AND f.verse_start IS NOT NULL AND
+                  (SELECT COUNT(*) FROM verse v WHERE v.bible_id=b.id AND v.book_id=f.book_id
+                   AND v.chapter_number=f.chapter_number
+                   AND (v.verse_number BETWEEN f.verse_start AND COALESCE(f.verse_end,f.verse_start)
+                        OR v.verse_number=p.verse_number))
+                  != 1 + COALESCE(f.verse_end-f.verse_start,0) + COALESCE(p.reason='split',0)
+            """, c28).fetchone()[0]
+            check("C28 verse notes reachable in SpaPlatense", missing == 0, f"got {missing} failures")
+
+            edition = conn.execute("SELECT id FROM bible WHERE name='Straubinger (Corrección 28)'").fetchone()
+            if edition:
+                stats = conn.execute("""
+                    SELECT COUNT(*), COUNT(DISTINCT v.book_id), COUNT(DISTINCT v.chapter_id),
+                           COUNT(DISTINCT s.sequence), SUM(s.page_end > s.page_start)
+                    FROM verse v JOIN verse_source s ON s.verse_id=v.id WHERE v.bible_id=?
+                """, edition).fetchone()
+                check("C28 passages, books, chapters, positions, page breaks",
+                      stats == (35816, 73, 1334, 35816, 2927), f"got {stats}")
+                prefaces = []
+                if conn.execute("SELECT 1 FROM sqlite_master WHERE name='chapter_introduction'").fetchone():
+                    prefaces = conn.execute("""
+                        SELECT b.osis_id,c.number,i.heading,i.title,i.page,i.text,
+                               (SELECT COUNT(*) FROM verse v WHERE v.bible_id=i.bible_id
+                                AND instr(v.text_clean,i.text)>0)
+                        FROM chapter_introduction i JOIN chapter c ON c.id=i.chapter_id
+                        JOIN book b ON b.id=c.book_id WHERE i.bible_id=?
+                    """, edition).fetchall()
+                check("C28 Letter of Jeremiah introduction separate from verse text",
+                      len(prefaces) == 1
+                      and prefaces[0][:5] == ("Bar", 6, "Apéndice", "Carta de jeremías a los desterrados", 2949)
+                      and prefaces[0][5].startswith("Copia de la carta que envió Jeremías")
+                      and prefaces[0][6] == 0)
+                # Verify every number, including the interior of a multi-verse note.
+                addresses = set()
+                for book, ch, start, end in conn.execute("""
+                    SELECT v.book_id,v.chapter_number,v.verse_number,s.verse_end
+                    FROM verse v JOIN verse_source s ON s.verse_id=v.id WHERE v.bible_id=?
+                """, edition):
+                    addresses.update((book, ch, v) for v in range(start, (end or start) + 1))
+                missing = []
+                for book, ch, start, end, extra in conn.execute("""
+                    SELECT f.book_id,f.chapter_number,f.verse_start,f.verse_end,p.verse_number
+                    FROM footnote f
+                    LEFT JOIN footnote_placement p ON p.footnote_id=f.id AND p.bible_id=:edition
+                    WHERE f.source_id=:source AND f.verse_start IS NOT NULL
+                """, dict(edition=edition[0], source=c28[0])):
+                    for v in range(start, (end or start) + 1):
+                        if (book, ch, extra or v) not in addresses:
+                            missing.append((book, ch, v))
+                check("C28 verse notes reachable in Corrección 28", not missing,
+                      f"got {len(missing)} failures")
+
     # ─── Cross-Reference Checks ───
     print("\n=== Cross-References ===")
 
@@ -142,112 +297,11 @@ def validate():
     # ─── FTS5 Checks ───
     print("\n=== FTS5 Search ===")
 
-    all_verses = conn.execute("SELECT COUNT(*) FROM verse").fetchone()[0]
-    fts_count = conn.execute("SELECT COUNT(*) FROM verse_fts").fetchone()[0]
-    check("FTS5 in sync with verse table", fts_count == all_verses,
-          f"fts={fts_count}, verses={all_verses}")
-
-    if all_verses > 0:
-        search_result = conn.execute(
-            "SELECT COUNT(*) FROM verse_fts WHERE text_clean MATCH 'pastor'"
-        ).fetchone()[0]
-        check("FTS5 search works", search_result > 0, f"'pastor' → {search_result} results")
+    validate_fts(conn, editions, check)
 
     # ─── Embeddings (optional) ───
     print("\n=== Embeddings ===")
-
-    has_vec = False
-    try:
-        import sqlite_vec
-        conn.enable_load_extension(True)
-        sqlite_vec.load(conn)
-        conn.enable_load_extension(False)
-        has_vec = True
-    except ImportError:
-        pass
-    except Exception:
-        pass
-
-    if not has_vec:
-        warn("sqlite-vec extension not available — skipping embedding checks")
-    else:
-        # Check verse_vec
-        try:
-            vec_count = conn.execute("SELECT COUNT(*) FROM verse_vec").fetchone()[0]
-        except Exception:
-            vec_count = 0
-
-        if vec_count == 0:
-            warn("No verse embeddings found (run embed_verses.py)")
-        else:
-            if bid is not None:
-                verse_count = conn.execute(
-                    "SELECT COUNT(*) FROM verse WHERE bible_id=?", (bid,)
-                ).fetchone()[0]
-                check("verse_vec count matches verse count",
-                      vec_count == verse_count,
-                      f"vec={vec_count}, verses={verse_count}")
-            else:
-                print(f"    verse_vec: {vec_count} embeddings")
-
-            # Check chapter_vec
-            try:
-                ch_vec_count = conn.execute("SELECT COUNT(*) FROM chapter_vec").fetchone()[0]
-            except Exception:
-                ch_vec_count = 0
-            chapter_count = conn.execute("SELECT COUNT(*) FROM chapter").fetchone()[0]
-            check("chapter_vec has entries", ch_vec_count > 0,
-                  f"got {ch_vec_count}/{chapter_count}")
-
-            # Check sparse and colbert consistency
-            sparse_count = conn.execute("SELECT COUNT(*) FROM verse_sparse").fetchone()[0]
-            check("verse_sparse matches verse_vec",
-                  sparse_count == vec_count,
-                  f"sparse={sparse_count}, vec={vec_count}")
-
-            colbert_count = conn.execute("SELECT COUNT(*) FROM verse_colbert").fetchone()[0]
-            check("verse_colbert matches verse_vec",
-                  colbert_count == vec_count,
-                  f"colbert={colbert_count}, vec={vec_count}")
-
-            # Report model info from import_log
-            log_row = conn.execute(
-                "SELECT message FROM import_log WHERE step='embed_verses' AND status='completed' "
-                "ORDER BY id DESC LIMIT 1"
-            ).fetchone()
-            if log_row:
-                print(f"    Last context-aware run: {log_row[0]}")
-
-        # Context-free embeddings
-        try:
-            noctx_vec_count = conn.execute("SELECT COUNT(*) FROM verse_vec_noctx").fetchone()[0]
-        except Exception:
-            noctx_vec_count = 0
-
-        if noctx_vec_count == 0:
-            warn("No context-free embeddings found (run embed_verses.py)")
-        else:
-            if bid is not None and vec_count > 0:
-                check("verse_vec_noctx count matches verse count",
-                      noctx_vec_count == verse_count,
-                      f"noctx={noctx_vec_count}, verses={verse_count}")
-
-            noctx_sparse = conn.execute("SELECT COUNT(*) FROM verse_sparse_noctx").fetchone()[0]
-            check("verse_sparse_noctx matches verse_vec_noctx",
-                  noctx_sparse == noctx_vec_count,
-                  f"sparse={noctx_sparse}, vec={noctx_vec_count}")
-
-            noctx_colbert = conn.execute("SELECT COUNT(*) FROM verse_colbert_noctx").fetchone()[0]
-            check("verse_colbert_noctx matches verse_vec_noctx",
-                  noctx_colbert == noctx_vec_count,
-                  f"colbert={noctx_colbert}, vec={noctx_vec_count}")
-
-            log_row = conn.execute(
-                "SELECT message FROM import_log WHERE step='embed_verses_noctx' AND status='completed' "
-                "ORDER BY id DESC LIMIT 1"
-            ).fetchone()
-            if log_row:
-                print(f"    Last context-free run: {log_row[0]}")
+    validate_sqlite_embeddings(conn, editions, check, warn)
 
     # ─── Qdrant Embeddings (optional) ───
     print("\n=== Qdrant Embeddings ===")

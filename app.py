@@ -6,8 +6,10 @@ Run with:  streamlit run app.py
 """
 
 import html as html_mod
+import inspect
 import sys
 import os
+from collections import Counter
 
 import streamlit as st
 
@@ -15,9 +17,9 @@ import streamlit as st
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'scripts'))
 
 from query_bible import (
-    get_conn, default_bible_id, resolve_book,
-    get_verse, get_chapter, search_text,
-    get_footnotes, get_cross_refs, get_section_headings,
+    get_conn, available_bibles, resolve_book,
+    get_verse, get_chapter, get_chapter_introduction, search_text,
+    get_footnotes, get_chapter_footnotes, footnote_verses, get_cross_refs,
 )
 
 # Semantic search — optional (requires embeddings)
@@ -54,48 +56,43 @@ NT_CATEGORIES = ['gospel', 'history', 'epistle', 'apocalypse', 'appendix']
 # ─── Cached Data ───
 
 @st.cache_data(ttl=3600)
-def load_books():
-    """Load all books with testament and category info."""
+def load_books(bible_id):
+    """Include only chapters that have text in the selected edition."""
     conn = get_conn()
     try:
         rows = conn.execute("""
-            SELECT b.id, b.name_es, b.abbrev_es, b.category, b.total_chapters,
-                   b.testament_id, t.name_es as testament
-            FROM book b JOIN testament t ON b.testament_id = t.id
-            ORDER BY b.id
-        """).fetchall()
-        return [
-            {'id': r[0], 'name': r[1], 'abbrev': r[2], 'category': r[3],
-             'chapters': r[4], 'testament_id': r[5], 'testament': r[6]}
-            for r in rows
-        ]
+            SELECT DISTINCT b.id, b.name_es, b.abbrev_es, b.category, b.testament_id,
+                            v.chapter_number
+            FROM book b JOIN verse v ON v.book_id=b.id
+            WHERE v.bible_id=?
+            ORDER BY b.id, v.chapter_number
+        """, (bible_id,))
+        books = {}
+        for book_id, name, abbrev, category, testament_id, chapter in rows:
+            book = books.setdefault(book_id, {
+                'id': book_id, 'name': name, 'abbrev': abbrev, 'category': category,
+                'testament_id': testament_id, 'chapters': [],
+            })
+            book['chapters'].append(chapter)
+        return books
     finally:
         conn.close()
 
 
-@st.cache_data(ttl=3600)
-def get_verse_count(book_id, chapter):
-    """Get max verse number in a chapter."""
-    conn = get_conn()
-    try:
-        bid = default_bible_id()
-        row = conn.execute(
-            "SELECT MAX(verse_number) FROM verse WHERE book_id=? AND chapter_number=? AND bible_id=?",
-            (book_id, chapter, bid)
-        ).fetchone()
-        return row[0] if row and row[0] else 0
-    finally:
-        conn.close()
+def verse_numbers(verses, notes):
+    """Keep note-only addresses selectable, including omitted and merged verses."""
+    numbers = set()
+    for v in verses:
+        numbers.update(range(v['verse'], (v.get('verse_end') or v['verse']) + 1))
+    numbers.update(v for note in notes for v in footnote_verses(note))
+    return sorted(numbers)
 
 
-def get_book_by_id(book_id, books=None):
-    """Get book dict by id."""
-    if books is None:
-        books = load_books()
-    for b in books:
-        if b['id'] == book_id:
-            return b
-    return None
+def select_available(label, options, key, **kwargs):
+    """Keep the current selection when it exists in the new edition or chapter."""
+    if key in st.session_state and st.session_state[key] not in options:
+        st.session_state[key] = options[0]
+    return st.selectbox(label, options, key=key, **kwargs)
 
 
 # ─── Session State Defaults ───
@@ -105,13 +102,10 @@ def init_state():
         'book_id': 1,
         'chapter': 1,
         'verse': 0,
-        'backend': 'qdrant',
+        'backend': os.environ.get('BIBLE_BACKEND', 'qdrant'),
         'top_k': 20,
         'annotations': False,
         'search_mode': 'texto',
-        'verse_tab_book': 1,
-        'verse_tab_chapter': 1,
-        'verse_tab_verse': 1,
     }
     for k, v in defaults.items():
         if k not in st.session_state:
@@ -125,13 +119,13 @@ def navigate_to_chapter(book_id, chapter):
     st.session_state['book_id'] = book_id
     st.session_state['chapter'] = chapter
     st.session_state['verse'] = 0
+    st.session_state['_open_tab'] = 'Leer'
 
 
 def navigate_to_verse_tab(book_id, chapter, verse):
     """Set up the verse explorer tab with a specific verse."""
-    st.session_state['verse_tab_book'] = book_id
-    st.session_state['verse_tab_chapter'] = chapter
-    st.session_state['verse_tab_verse'] = verse
+    st.session_state['_open_tab'] = 'Versiculo'
+    st.session_state['_open_verse'] = (book_id, chapter, verse)
 
 
 def parse_ref(ref_str):
@@ -160,17 +154,63 @@ def parse_ref(ref_str):
 
 # ─── Display Helpers ───
 
-def verse_button(ref, idx, prefix=""):
+def verse_label(verse):
+    start, end = verse['verse'], verse.get('verse_end')
+    return f"{start}–{end}" if end else str(start)
+
+
+def page_label(row):
+    first, last = row['page_start'], row['page_end']
+    return f"págs. {first}–{last}" if last and last != first else f"pág. {first}"
+
+
+def display_footnotes(notes, abbrev, chapter):
+    """Keep the original labels and avoid interpreting the PDF prose as Markdown."""
+    for i, note in enumerate(notes):
+        if i:
+            st.divider()
+        start, end = note['verse_start'], note['verse_end']
+        fields = []
+        if start is not None:
+            ref = f"{abbrev} {chapter}:{start}"
+            if end:
+                ref += f"–{end}"
+            fields.append(ref)
+        fields.append(note['source'])
+        if note['source_ref'] and start is not None:
+            _, print_ch, print_v = note['source_ref'].split('.')
+            if (print_ch, print_v) != (str(chapter), str(start)):
+                fields.append(f"En el PDF {print_ch}:{print_v}")
+        if note['page_start']:
+            fields.append(page_label(note))
+        placement = note['placement']
+        if note['reason'] == 'merged':
+            fields.append(f"Texto unido al v. {placement} en esta edición")
+        elif note['reason'] == 'omitted':
+            fields.append(f"Versículo omitido antes del v. {placement}")
+        elif note['reason'] == 'split':
+            fields.append(f"El texto continúa en el v. {placement} en esta edición")
+        st.caption(" · ".join(fields))
+        st.html(f"<p>{html_mod.escape(note['text'])}</p>")
+
+
+def verse_button(ref, idx, bible_id, prefix=""):
     """Render a small button to navigate to a verse in the explorer tab."""
     key = f"{prefix}_goto_{idx}_{ref}"
     if st.button("->", key=key, help=f"Explorar {ref}"):
         parsed = parse_ref(ref)
-        if parsed:
+        if parsed and (
+            get_verse(*parsed, bible_id=bible_id)
+            or (get_footnotes(*parsed, bible_id=bible_id)
+                and get_chapter(*parsed[:2], bible_id=bible_id))
+        ):
             navigate_to_verse_tab(*parsed)
             st.rerun()
+        else:
+            st.toast(f"{ref} no está disponible en esta edición.")
 
 
-def display_verse_result(v, idx, prefix="res"):
+def display_verse_result(v, idx, bible_id, prefix="res"):
     """Display a single verse result with score and navigation button."""
     score_str = f"({v['score']:.3f})" if 'score' in v else ""
     col1, col2 = st.columns([0.92, 0.08])
@@ -179,30 +219,38 @@ def display_verse_result(v, idx, prefix="res"):
         if v.get('text'):
             st.caption(v['text'][:300])
     with col2:
-        verse_button(v['ref'], idx, prefix)
+        verse_button(v['ref'], idx, bible_id, prefix)
 
 
-def display_crossref_result(xr, idx, prefix="xref"):
+def display_crossref_result(xr, idx, bible_id, prefix="xref"):
     """Display a cross-reference with vote count and navigation button."""
     col1, col2 = st.columns([0.92, 0.08])
     with col1:
         st.markdown(f"**{idx}. {xr['ref']}** ({xr['votes']} votos)")
     with col2:
-        verse_button(xr['ref'], idx, prefix)
+        verse_button(xr['ref'], idx, bible_id, prefix)
 
 
 # ─── Sidebar ───
 
 def render_sidebar():
-    books = load_books()
-
     with st.sidebar:
         st.title("Sagrada Biblia")
+        editions = available_bibles()
+        if not editions:
+            st.warning("No hay ediciones con versículos disponibles.")
+            st.stop()
+        bible_id = select_available(
+            "Edición", list(editions), key='_bible_id', format_func=editions.get,
+        )
+        books = load_books(bible_id)
 
         # Testament-level expanders
         for testament_id, testament_name in [(1, 'Antiguo Testamento'), (2, 'Nuevo Testamento')]:
             cat_order = AT_CATEGORIES if testament_id == 1 else NT_CATEGORIES
-            testament_books = [b for b in books if b['testament_id'] == testament_id]
+            testament_books = [b for b in books.values() if b['testament_id'] == testament_id]
+            if not testament_books:
+                continue
 
             with st.expander(testament_name, expanded=False):
                 for cat in cat_order:
@@ -214,12 +262,10 @@ def render_sidebar():
                         with st.expander(book['name'], expanded=False):
                             # Chapter buttons in a grid
                             n_cols = 10
-                            for row_start in range(1, book['chapters'] + 1, n_cols):
+                            chapters = book['chapters']
+                            for row_start in range(0, len(chapters), n_cols):
                                 cols = st.columns(n_cols)
-                                for i, col in enumerate(cols):
-                                    ch = row_start + i
-                                    if ch > book['chapters']:
-                                        break
+                                for ch, col in zip(chapters[row_start:row_start + n_cols], cols):
                                     with col:
                                         if st.button(
                                             str(ch),
@@ -249,25 +295,43 @@ def render_sidebar():
                 value=st.session_state.get('annotations', False),
                 key='_cfg_annotations',
             )
+    return bible_id, books
 
 
 # ─── Tab 1: Leer ───
 
-def render_tab_leer():
+def render_tab_leer(bible_id, books):
     book_id = st.session_state['book_id']
     chapter = st.session_state['chapter']
-    book = get_book_by_id(book_id)
-
-    if book is None:
-        st.error("Libro no encontrado.")
-        return
+    if book_id not in books:
+        book_id = st.session_state['book_id'] = next(iter(books))
+    book = books[book_id]
+    chapters = book['chapters']
+    if chapter not in chapters:
+        chapter = st.session_state['chapter'] = chapters[0]
 
     st.header(f"{book['name']} {chapter}")
 
-    verses = get_chapter(book_id, chapter)
+    verses = get_chapter(book_id, chapter, bible_id=bible_id)
     if not verses:
         st.warning("No hay versiculos para este capitulo.")
         return
+
+    preface = get_chapter_introduction(book_id, chapter, bible_id=bible_id)
+    if preface:
+        with st.container(border=True):
+            st.caption(f"{preface['heading']} · pág. {preface['page']}")
+            st.html(
+                f"<p><em>{html_mod.escape(preface['title'])}</em></p>"
+                f"<p>{html_mod.escape(preface['text'])}</p>"
+            )
+
+    notes = get_chapter_footnotes(book_id, chapter, bible_id=bible_id)
+    introductions = [n for n in notes if n['verse_start'] is None]
+    if introductions:
+        with st.expander("Notas de la introducción"):
+            display_footnotes(introductions, book['abbrev'], chapter)
+    notes = [n for n in notes if n['verse_start'] is not None]
 
     # Preload annotation data if toggle is on
     annotations_on = st.session_state.get('annotations', False)
@@ -284,13 +348,7 @@ def render_tab_leer():
                 GROUP BY source_verse
             """, (book_id, chapter)).fetchall()
             xref_counts = {r[0]: r[1] for r in rows}
-            # Footnote counts per verse
-            rows = conn.execute("""
-                SELECT verse_start, COUNT(*) FROM footnote
-                WHERE book_id=? AND chapter_number=?
-                GROUP BY verse_start
-            """, (book_id, chapter)).fetchall()
-            footnote_counts = {r[0]: r[1] for r in rows}
+            footnote_counts = Counter(v for note in notes for v in footnote_verses(note))
             # Section headings
             rows = conn.execute("""
                 SELECT before_verse, heading_text FROM section_heading
@@ -313,9 +371,10 @@ def render_tab_leer():
             for h in headings[vnum]:
                 text_parts.append(f"\n\n**{html_mod.escape(h)}**\n\n")
 
-        # Verse number as superscript (clickable via a unique key)
-        sup = f"<sup>{vnum}</sup>"
+        sup = f"<sup>{verse_label(v)}</sup>"
         text = html_mod.escape(v['text'])
+        if v.get('editorial'):
+            text += f" <small><i>{html_mod.escape(v['editorial'])}</i></small>"
 
         # Annotation badges
         badges = ""
@@ -325,23 +384,24 @@ def render_tab_leer():
             if xc > 0:
                 badges += f' <small>[{xc} refs]</small>'
             if fc > 0:
-                badges += f' <small>[{fc} notas]</small>'
+                badges += f" <small>[{fc} {'nota' if fc == 1 else 'notas'}]</small>"
 
         text_parts.append(f"{sup} {text}{badges} ")
 
     # Display as one block of HTML
     chapter_html = "".join(text_parts)
     st.markdown(chapter_html, unsafe_allow_html=True)
+    if notes:
+        with st.expander(f"Notas del capítulo ({len(notes)})"):
+            display_footnotes(notes, book['abbrev'], chapter)
 
     # Verse selector for clicking through to explorer
     st.divider()
-    max_v = get_verse_count(book_id, chapter)
     col1, col2, col3 = st.columns([0.4, 0.3, 0.3])
     with col1:
-        selected_v = st.selectbox(
+        selected_v = select_available(
             "Seleccionar versiculo",
-            list(range(1, max_v + 1)),
-            index=0,
+            verse_numbers(verses, notes),
             key='_leer_verse_select',
         )
     with col2:
@@ -350,22 +410,23 @@ def render_tab_leer():
             st.rerun()
     # Prev/next chapter navigation
     st.divider()
+    chapter_index = chapters.index(chapter)
     col_prev, col_mid, col_next = st.columns([0.3, 0.4, 0.3])
     with col_prev:
-        if chapter > 1:
+        if chapter_index > 0:
             if st.button("< Capitulo anterior", key='_leer_prev'):
-                navigate_to_chapter(book_id, chapter - 1)
+                navigate_to_chapter(book_id, chapters[chapter_index - 1])
                 st.rerun()
     with col_next:
-        if chapter < book['chapters']:
+        if chapter_index + 1 < len(chapters):
             if st.button("Capitulo siguiente >", key='_leer_next'):
-                navigate_to_chapter(book_id, chapter + 1)
+                navigate_to_chapter(book_id, chapters[chapter_index + 1])
                 st.rerun()
 
 
 # ─── Tab 2: Busqueda ───
 
-def render_tab_busqueda():
+def render_tab_busqueda(bible_id):
     st.header("Busqueda")
 
     mode = st.radio(
@@ -378,12 +439,12 @@ def render_tab_busqueda():
     st.session_state['search_mode'] = mode.lower()
 
     if mode == "Texto":
-        render_search_texto()
+        render_search_texto(bible_id)
     else:
-        render_search_semantica()
+        render_search_semantica(bible_id)
 
 
-def render_search_texto():
+def render_search_texto(bible_id):
     query = st.text_input(
         "Buscar palabras:",
         placeholder="bienaventurado, pastor, amor...",
@@ -396,7 +457,7 @@ def render_search_texto():
 
     top_k = st.session_state.get('top_k', 20)
     try:
-        results = search_text(query, limit=top_k)
+        results = search_text(query, bible_id=bible_id, limit=top_k)
     except Exception as e:
         st.error(f"Error en busqueda: {e}")
         return
@@ -421,10 +482,10 @@ def render_search_texto():
             with col1:
                 st.markdown(f"  {r['ref']}: {snippet}")
             with col2:
-                verse_button(r['ref'], i, f"fts_{book_abbrev}")
+                verse_button(r['ref'], i, bible_id, f"fts_{book_abbrev}")
 
 
-def render_search_semantica():
+def render_search_semantica(bible_id):
     if not _SEMANTIC_AVAILABLE:
         st.warning("Busqueda semantica no disponible. Instala dependencias: `pip install -r requirements-embeddings.txt`")
         return
@@ -438,111 +499,93 @@ def render_search_semantica():
     if not query:
         return
 
-    if not st.button("Buscar", key='_sem_go'):
-        return
-
     top_k = st.session_state.get('top_k', 20)
     backend = st.session_state.get('backend', 'qdrant')
+    # Keep the last results mounted so their navigation buttons survive reruns.
+    search_key = (bible_id, query, top_k, backend)
+    if st.button("Buscar", key='_sem_go'):
+        st.session_state['_sem_search'] = (search_key, {})
+    previous, results = st.session_state.get('_sem_search', (None, {}))
+    if previous != search_key:
+        return
 
-    # Run both context-free and context-aware searches
-    col_v2v, col_ctx = st.columns(2)
-
-    with col_v2v:
-        st.subheader("Verso a verso")
-        with st.spinner("Buscando (context-free)..."):
-            try:
-                results_v2v = ss.search_meaning(
-                    query, top_k=top_k, use_context=False, backend=backend
-                )
-            except Exception as e:
-                st.error(f"Error: {e}")
-                results_v2v = []
-
-        for i, v in enumerate(results_v2v):
-            display_verse_result(v, i + 1, "sem_v2v")
-
-    with col_ctx:
-        st.subheader("Contextual")
-        with st.spinner("Buscando (context-aware)..."):
-            try:
-                results_ctx = ss.search_meaning(
-                    query, top_k=top_k, use_context=True, backend=backend
-                )
-            except Exception as e:
-                st.error(f"Error: {e}")
-                results_ctx = []
-
-        for i, v in enumerate(results_ctx):
-            display_verse_result(v, i + 1, "sem_ctx")
+    modes = [('Verso a verso', False, 'sem_v2v'), ('Contextual', True, 'sem_ctx')]
+    for column, (title, use_context, prefix) in zip(st.columns(2), modes):
+        with column:
+            st.subheader(title)
+            if prefix not in results:
+                with st.spinner("Buscando..."):
+                    try:
+                        results[prefix] = ss.search_meaning(
+                            query, top_k=top_k, bible_id=bible_id, use_context=use_context, backend=backend
+                        )
+                    except Exception as e:
+                        st.error(f"Error: {e}")
+                        continue
+            for i, v in enumerate(results[prefix], 1):
+                display_verse_result(v, i, bible_id, prefix)
 
 
 # ─── Tab 3: Versiculo ───
 
-def render_tab_versiculo():
+def render_tab_versiculo(bible_id, books):
     st.header("Explorador de versiculo")
-
-    books = load_books()
-    book_names = {b['id']: b['name'] for b in books}
-    book_ids = [b['id'] for b in books]
 
     # Verse selector
     col1, col2, col3 = st.columns([0.4, 0.2, 0.2])
 
     with col1:
-        current_book_id = st.session_state.get('verse_tab_book', 1)
-        idx = book_ids.index(current_book_id) if current_book_id in book_ids else 0
-        selected_book_id = st.selectbox(
+        selected_book_id = select_available(
             "Libro",
-            book_ids,
-            index=idx,
-            format_func=lambda bid: book_names.get(bid, str(bid)),
+            list(books),
+            format_func=lambda bid: books[bid]['name'],
             key='_vt_book',
         )
-        st.session_state['verse_tab_book'] = selected_book_id
 
-    book_info = get_book_by_id(selected_book_id, books)
-    max_ch = book_info['chapters'] if book_info else 1
+    book_info = books[selected_book_id]
 
     with col2:
-        current_ch = st.session_state.get('verse_tab_chapter', 1)
-        if current_ch > max_ch:
-            current_ch = 1
-        selected_ch = st.selectbox(
+        selected_ch = select_available(
             "Capitulo",
-            list(range(1, max_ch + 1)),
-            index=current_ch - 1,
+            book_info['chapters'],
             key='_vt_chapter',
         )
-        st.session_state['verse_tab_chapter'] = selected_ch
 
-    max_v = get_verse_count(selected_book_id, selected_ch)
+    verses = get_chapter(selected_book_id, selected_ch, bible_id=bible_id)
+    notes = get_chapter_footnotes(selected_book_id, selected_ch, bible_id=bible_id)
     with col3:
-        current_v = st.session_state.get('verse_tab_verse', 1)
-        if current_v > max_v:
-            current_v = 1
-        if max_v > 0:
-            selected_v = st.selectbox(
-                "Versiculo",
-                list(range(1, max_v + 1)),
-                index=current_v - 1 if current_v <= max_v else 0,
-                key='_vt_verse',
-            )
-        else:
-            selected_v = 1
-            st.selectbox("Versiculo", [1], key='_vt_verse_empty')
-        st.session_state['verse_tab_verse'] = selected_v
+        selected_v = select_available(
+            "Versiculo", verse_numbers(verses, notes), key='_vt_verse',
+        )
 
     # Show the selected verse text
-    verse_data = get_verse(selected_book_id, selected_ch, selected_v)
+    verse_data = get_verse(selected_book_id, selected_ch, selected_v, bible_id=bible_id)
+    footnotes = [n for n in notes if selected_v in footnote_verses(n)]
     if verse_data:
+        if verse_data.get('page_start'):
+            st.caption(
+                f"{book_info['abbrev']} {selected_ch}:{verse_label(verse_data)}"
+                f" · {page_label(verse_data)}"
+            )
         st.markdown(f"> {verse_data['text']}")
-
-        # "Read in context" button
-        if st.button("Leer en contexto", key='_vt_read_ctx'):
-            navigate_to_chapter(selected_book_id, selected_ch)
-            st.rerun()
+        if verse_data.get('editorial'):
+            st.caption(verse_data['editorial'])
+    elif footnotes:
+        st.info("Esta edición no tiene un versículo independiente con este número.")
     else:
         st.info("Versiculo no encontrado.")
+        return
+
+    if st.button("Leer en contexto", key='_vt_read_ctx'):
+        navigate_to_chapter(selected_book_id, selected_ch)
+        st.rerun()
+
+    with st.expander("Notas al pie", expanded=bool(footnotes)):
+        if footnotes:
+            display_footnotes(footnotes, book_info['abbrev'], selected_ch)
+        else:
+            st.caption("No hay notas para este versículo.")
+    if not verse_data:
         return
 
     st.divider()
@@ -551,54 +594,45 @@ def render_tab_versiculo():
     if _SEMANTIC_AVAILABLE:
         with st.expander("Similar: verso a verso", expanded=True):
             _render_similar_section(
-                selected_book_id, selected_ch, selected_v,
+                bible_id, selected_book_id, selected_ch, verse_data['verse'],
                 use_context=False, exclude_same_chapter=True, prefix="v2v"
             )
 
         # ── Section 2: Similar contextual ──
         with st.expander("Similar: contextual", expanded=False):
             _render_similar_section(
-                selected_book_id, selected_ch, selected_v,
+                bible_id, selected_book_id, selected_ch, verse_data['verse'],
                 use_context=True, exclude_same_chapter=True, prefix="ctx"
             )
     else:
         st.info("Busqueda semantica no disponible. Instala: `pip install -r requirements-embeddings.txt`")
 
-    # ── Section 3: Notas al pie ──
-    with st.expander("Notas al pie", expanded=False):
-        footnotes = get_footnotes(selected_book_id, selected_ch, selected_v)
-        if footnotes:
-            for fn in footnotes:
-                st.markdown(f"- {fn['text']}")
-        else:
-            st.caption("No hay notas para este versiculo.")
-
-    # ── Section 4: Referencias cruzadas ──
+    # ── Section 3: Referencias cruzadas ──
     with st.expander("Referencias cruzadas", expanded=True):
         top_k = st.session_state.get('top_k', 20)
         xrefs = get_cross_refs(selected_book_id, selected_ch, selected_v, limit=top_k)
         if xrefs:
             for i, xr in enumerate(xrefs):
-                display_crossref_result(xr, i + 1, "vt_xref")
+                display_crossref_result(xr, i + 1, bible_id, "vt_xref")
         else:
             st.caption("No hay referencias cruzadas para este versiculo.")
 
-    # ── Section 5: Comentarios ──
+    # ── Section 4: Comentarios ──
     with st.expander("Comentarios", expanded=False):
         st.caption("No hay comentarios aun.")
 
 
-def _render_similar_section(book_id, chapter, verse, use_context, exclude_same_chapter, prefix):
+def _render_similar_section(bible_id, book_id, chapter, verse, use_context, exclude_same_chapter, prefix):
     """Render a similarity search section inside an expander."""
     top_k = st.session_state.get('top_k', 20)
     backend = st.session_state.get('backend', 'qdrant')
 
     # Use a cache key to avoid re-running on every rerun
-    cache_key = f"_cache_{prefix}_{book_id}_{chapter}_{verse}_{top_k}_{backend}"
+    cache_key = f"_cache_{prefix}_{bible_id}_{book_id}_{chapter}_{verse}_{top_k}_{backend}"
     if cache_key not in st.session_state:
         try:
             results = ss.find_similar(
-                book_id, chapter, verse, top_k=top_k,
+                book_id, chapter, verse, top_k=top_k, bible_id=bible_id,
                 exclude_same_chapter=exclude_same_chapter,
                 use_context=use_context, backend=backend,
             )
@@ -613,25 +647,36 @@ def _render_similar_section(book_id, chapter, verse, use_context, exclude_same_c
         return
 
     for i, v in enumerate(results):
-        display_verse_result(v, i + 1, prefix)
+        display_verse_result(v, i + 1, bible_id, prefix)
 
 
 # ─── Main ───
 
 def main():
     init_state()
-    render_sidebar()
+    # Apply navigation before creating the keyed widgets, including for links
+    # clicked inside the verse explorer itself.
+    target = st.session_state.pop('_open_verse', None)
+    if target:
+        st.session_state['_vt_book'], st.session_state['_vt_chapter'], st.session_state['_vt_verse'] = target
+    tab = st.session_state.pop('_open_tab', None)
+    tab_options = {}
+    if 'on_change' in inspect.signature(st.tabs).parameters:
+        tab_options = dict(key='_active_tab', on_change='rerun')
+        if tab:
+            st.session_state['_active_tab'] = tab
+    bible_id, books = render_sidebar()
 
-    tab_leer, tab_busqueda, tab_versiculo = st.tabs(["Leer", "Busqueda", "Versiculo"])
+    tab_leer, tab_busqueda, tab_versiculo = st.tabs(["Leer", "Busqueda", "Versiculo"], **tab_options)
 
     with tab_leer:
-        render_tab_leer()
+        render_tab_leer(bible_id, books)
 
     with tab_busqueda:
-        render_tab_busqueda()
+        render_tab_busqueda(bible_id)
 
     with tab_versiculo:
-        render_tab_versiculo()
+        render_tab_versiculo(bible_id, books)
 
 
 if __name__ == '__main__':

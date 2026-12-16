@@ -10,6 +10,7 @@ import sqlite3
 import os
 
 DB_PATH = os.path.join(os.path.dirname(__file__), '..', 'bible.db')
+C28_NAME = 'Straubinger (Corrección 28)'
 
 _default_bid = None
 
@@ -19,20 +20,32 @@ def get_conn():
     return sqlite3.connect(os.path.abspath(DB_PATH))
 
 
+def available_bibles():
+    """Return populated editions in preference order, with C28 first when installed."""
+    conn = get_conn()
+    try:
+        return dict(conn.execute("""
+            SELECT b.id, b.name
+            FROM bible b JOIN verse v ON v.bible_id = b.id
+            GROUP BY b.id
+            ORDER BY b.name = ? DESC, COUNT(*) DESC, b.id
+        """, (C28_NAME,)))
+    finally:
+        conn.close()
+
+
 def default_bible_id():
-    """Get the default Bible id (Bible with most verses)."""
+    """Prefer Corrección 28, falling back to the edition with the most verses."""
     global _default_bid
     if _default_bid is None:
-        conn = get_conn()
-        try:
-            row = conn.execute(
-                "SELECT bible_id FROM verse GROUP BY bible_id ORDER BY COUNT(*) DESC LIMIT 1"
-            ).fetchone()
-            if row is None:
+        _default_bid = next(iter(available_bibles()), None)
+        if _default_bid is None:
+            conn = get_conn()
+            try:
                 row = conn.execute("SELECT id FROM bible ORDER BY id LIMIT 1").fetchone()
-            _default_bid = row[0] if row else 1
-        finally:
-            conn.close()
+                _default_bid = row[0] if row else 1
+            finally:
+                conn.close()
     return _default_bid
 
 
@@ -69,37 +82,8 @@ def resolve_book(conn, book):
     return (row[0], row[1]) if row else (None, None)
 
 
-def get_verse(book, chapter, verse, bible_id=None):
-    """Get a single verse by book identifier, chapter, and verse number.
-
-    Book can be: slug ('juan'), OSIS ('John'), abbreviation ('Jn'), name ('Génesis'), or id (1).
-    """
-    if bible_id is None:
-        bible_id = default_bible_id()
-    conn = get_conn()
-    try:
-        book_id, _ = resolve_book(conn, book)
-        if book_id is None:
-            return None
-        row = conn.execute('''
-            SELECT v.text_clean, b.name_es, v.chapter_number, v.verse_number
-            FROM verse v
-            JOIN book b ON v.book_id = b.id
-            WHERE v.book_id = ? AND v.chapter_number = ? AND v.verse_number = ?
-                  AND v.bible_id = ?
-        ''', (book_id, chapter, verse, bible_id)).fetchone()
-        if row:
-            return {
-                'text': row[0],
-                'book': row[1], 'chapter': row[2], 'verse': row[3]
-            }
-        return None
-    finally:
-        conn.close()
-
-
-def get_chapter(book, chapter, bible_id=None):
-    """Get all verses in a chapter."""
+def _read_verses(book, chapter, bible_id, verse=None):
+    """Use the printed order and ranges when the database has edition metadata."""
     if bible_id is None:
         bible_id = default_bible_id()
     conn = get_conn()
@@ -107,13 +91,65 @@ def get_chapter(book, chapter, bible_id=None):
         book_id, book_name = resolve_book(conn, book)
         if book_id is None:
             return []
-        rows = conn.execute('''
-            SELECT v.verse_number, v.text_clean
+        conn.row_factory = sqlite3.Row
+        has_source = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='verse_source'"
+        ).fetchone()
+        fields = join = condition = ""
+        order = "v.verse_number"
+        if has_source:
+            fields = ", s.sequence, s.page_start, s.page_end, s.printed_label, s.verse_end, s.editorial"
+            join = "LEFT JOIN verse_source s ON s.verse_id=v.id"
+            order = "COALESCE(s.sequence, v.verse_number), v.verse_number"
+        if verse is not None:
+            condition = "AND v.verse_number=:verse"
+            if has_source:
+                # Sirach 29:16–18 is one phrase. Its three addresses share one row.
+                condition = "AND (v.verse_number=:verse OR :verse BETWEEN v.verse_number AND s.verse_end)"
+        rows = conn.execute(f"""
+            SELECT v.verse_number AS verse, v.text_clean AS text, :name AS book {fields}
             FROM verse v
-            WHERE v.book_id = ? AND v.chapter_number = ? AND v.bible_id = ?
-            ORDER BY v.verse_number
-        ''', (book_id, chapter, bible_id)).fetchall()
-        return [{'verse': r[0], 'text': r[1], 'book': book_name} for r in rows]
+            {join}
+            WHERE v.book_id=:book AND v.chapter_number=:chapter AND v.bible_id=:edition
+                  {condition}
+            ORDER BY {order}
+        """, dict(name=book_name, book=book_id, chapter=chapter, edition=bible_id, verse=verse))
+        return [dict(row) for row in rows]
+    finally:
+        conn.close()
+
+
+def get_verse(book, chapter, verse, bible_id=None):
+    """Look up a verse. A combined passage returns its first number and verse_end."""
+    rows = _read_verses(book, chapter, bible_id, verse)
+    if not rows:
+        return None
+    return dict(rows[0], chapter=chapter)
+
+
+def get_chapter(book, chapter, bible_id=None):
+    """Get all verses in reading order, with combined passages included once."""
+    return _read_verses(book, chapter, bible_id)
+
+
+def get_chapter_introduction(book, chapter, bible_id=None):
+    """Return the edition's unnumbered chapter preface, if available."""
+    if bible_id is None:
+        bible_id = default_bible_id()
+    conn = get_conn()
+    try:
+        book_id, _ = resolve_book(conn, book)
+        if book_id is None or not conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='chapter_introduction'"
+        ).fetchone():
+            return None
+        conn.row_factory = sqlite3.Row
+        row = conn.execute("""
+            SELECT i.heading, i.title, i.text, i.page
+            FROM chapter_introduction i JOIN chapter c ON c.id=i.chapter_id
+            WHERE i.bible_id=? AND c.book_id=? AND c.number=?
+        """, (bible_id, book_id, chapter)).fetchone()
+        return dict(row) if row else None
     finally:
         conn.close()
 
@@ -137,23 +173,54 @@ def search_text(query, bible_id=None, limit=20):
         conn.close()
 
 
-def get_footnotes(book, chapter, verse):
-    """Get all footnotes for a specific verse (shared across all Bibles)."""
+def get_chapter_footnotes(book, chapter, bible_id=None):
+    """Fetch notes once in reading order. Include book notes with chapter one."""
+    if bible_id is None:
+        bible_id = default_bible_id()
     conn = get_conn()
     try:
         book_id, _ = resolve_book(conn, book)
         if book_id is None:
             return []
-        rows = conn.execute('''
-            SELECT fn.id, fn.text
-            FROM footnote fn
-            WHERE fn.book_id = ? AND fn.chapter_number = ?
-                  AND fn.verse_start <= ? AND (fn.verse_end >= ? OR fn.verse_end IS NULL AND fn.verse_start = ?)
-            ORDER BY fn.verse_start, fn.id
-        ''', (book_id, chapter, verse, verse, verse)).fetchall()
-        return [{'id': r[0], 'text': r[1]} for r in rows]
+        conn.row_factory = sqlite3.Row
+        # Older databases remain readable before the optional C28 import.
+        modern = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='footnote_placement'"
+        ).fetchone()
+        if modern:
+            fields = """f.source_number, f.source_ref, f.page_start, f.page_end,
+                        p.verse_number AS placement, p.reason"""
+            join = "LEFT JOIN footnote_placement p ON p.footnote_id=f.id AND p.bible_id=:edition"
+        else:
+            fields = """NULL AS source_number, NULL AS source_ref, NULL AS page_start,
+                        NULL AS page_end, NULL AS placement, NULL AS reason"""
+            join = ""
+        rows = conn.execute(f"""
+            SELECT f.id, f.text, f.verse_start, f.verse_end, s.name AS source, {fields}
+            FROM footnote f JOIN commentary_source s ON s.id=f.source_id
+            {join}
+            WHERE f.book_id=:book AND
+                  (f.chapter_number=:chapter OR (f.chapter_number IS NULL AND :chapter=1))
+            ORDER BY f.verse_start, f.source_id, source_number, f.id
+        """, dict(edition=bible_id, book=book_id, chapter=chapter))
+        return [dict(row) for row in rows]
     finally:
         conn.close()
+
+
+def footnote_verses(note):
+    """All addresses for lookup and badges, including edition-specific placements."""
+    start = note['verse_start']
+    if start is not None:
+        yield from range(start, (note['verse_end'] or start) + 1)
+        if note['placement'] is not None:
+            yield note['placement']
+
+
+def get_footnotes(book, chapter, verse, bible_id=None):
+    """Look up a verse by its shared address or its location in the displayed edition."""
+    return [note for note in get_chapter_footnotes(book, chapter, bible_id)
+            if verse in footnote_verses(note)]
 
 
 def get_cross_refs(book, chapter, verse, limit=20):

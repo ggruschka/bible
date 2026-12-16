@@ -1,0 +1,210 @@
+seq,page,marker,assessment,reference,decision
+299,136,Gen.34.2,text differs,Gen.34.2,The Heveos note has an abbreviated Exodus citation in C28.
+375,165,Gen.44.13,label disagrees or missing,Gen.44.13,Unnumbered note quotes tearing garments. The star and wording agree at verse 13.
+436,185,Gen.50.25,multiple notes at address,Gen.50.25,The first SWORD note matches Joseph's bones. C28 gives verse 26 a separate note at seq 437.
+437,185,Gen.50.26,unresolved address,Gen.50.26,"The printed verse describes Joseph dying at 110. Display under Gen.50.25, which also contains verse 26."
+438,186,Exod.1.1,label disagrees or missing,Exod.1.1,The label I. accompanies the first starred verse. The note points to the Pentateuch introduction.
+490,207,Exod.9.22,text differs,Exod.9.22,C28 prints a malformed chapter number in the Sabiduría citation where SWORD reads 16.
+533,225,Exod.15.16,label disagrees or missing,Exod.15.17,Page 225 prints 17* at the mountain of inheritance. Both the label and text confirm verse 17.
+717,294,Exod.39.22,text differs,Exod.39.22,"C28 has 53 in place of ss. after the citation of 28,31."
+819,344,,no inline marker,Lev.17.11,"Unique normalized SWORD note match, the labeled verse is on C28 p. 345."
+891,374,,no inline marker,Lev.26.34,"Unique normalized SWORD note match, the labeled verse is on C28 p. 374."
+906,381,Num.1.51,text differs,Num.1.51,The citation reads II Bey. in C28 and II Rey. in SWORD.
+908,382,,no inline marker,Num.2.17,"Unique normalized SWORD note match, the labeled verse is on C28 p. 383."
+1165,490,,no inline marker,Deut.2.23,"Unique normalized SWORD note match, the labeled verse is on C28 p. 491."
+1257,525,Deut.15.1,label disagrees or missing,Deut.15.1,The label I. glosses the seven-year remission in the starred first verse.
+1274,530,,no inline marker,Deut.17.3,"Unique normalized SWORD note match, the labeled verse is on C28 p. 530."
+1312,543,Deut.22.22,text differs,Deut.22.22,The citation reads Ley. in C28 and Lev. in SWORD.
+1426,581,Deut.33.28,unresolved address,Deut.33.28,"The label and star say 28, but the quoted fountain of Jacob occurs before the star. Display under Deut.33.27, which contains that phrase. The blessing follows in SWORD verse 29."
+1477,604,,no inline marker,Josh.8.22,"Unique normalized SWORD note match, the labeled verse is on C28 p. 605."
+1507,616,Josh.12.2,text differs,Josh.12.2,The citation reads Número in C28 and Números in SWORD.
+1546,627,,no inline marker,Josh.18.1,"Unique normalized SWORD note match, the labeled verse is on C28 p. 628."
+1553,630,,no inline marker,Josh.19.10,"Unique normalized SWORD note match, the labeled verse is on C28 p. 631."
+1875,759,,no inline marker,1Sam.14.3,"Unique normalized SWORD note match, the ephod verse spans pp. 759–760."
+2030,818,2Sam.2.23,label disagrees or missing,2Sam.2.22,"The star is on 23, but the note explicitly labels and explains Abner's warning about Joab in 22."
+2046,825,2Sam.5.6,text differs,2Sam.5.6,In the quotation about the blind and lame C28 uses acá twice where SWORD uses aquí.
+2193,882,2Sam.23.24,text differs,2Sam.23.24,C28 uses r. in the reference to verse 9 in the note on Dodó.
+2265,914,,no inline marker,1Kgs.8.2,"Unique normalized SWORD note match, the labeled verse is on C28 p. 914."
+2292,926,1Kgs.10.9,text differs,1Kgs.10.9,C28 reads Ci. where SWORD has Cf.
+2384,961,,no inline marker,1Kgs.20.31,"Unique normalized SWORD note match, the labeled verse is on C28 p. 962."
+2549,1021,2Kgs.17.13,text differs,2Kgs.17.13,C28 leaves the book name III Reyes implicit in two references.
+2653,1060,1Chr.3.24,label disagrees or missing,1Chr.4.9,"The star follows Ananí in 3:24, but label 9 a. explains Jabés and childbirth pain in 4:9 on page 1061."
+2742,1093,,no inline marker,1Chr.17.4,"Unique normalized SWORD note match, the labeled verse is on C28 p. 1093."
+2825,1120,1Chr.29.19,empty marker,empty,After 1Chr.29.19 the footnote star is immediately followed by the separate note on verse 20. No text to display.
+3084,1218,Ezra.6.19,text differs,Ezra.6.19,"The note on Aramaic cites 4,7 in C28 and 4,8 in SWORD."
+3115,1234,,no inline marker,Neh.3.3,"Unique normalized SWORD note match, the labeled verse is on C28 p. 1234."
+3138,1244,,no inline marker,Neh.7.46,"Unique normalized SWORD note match, the labeled verse is on C28 p. 1245."
+3208,1273,Tob.3.3,text differs,Tob.3.3,"The antiphon note cites Paralipómenos 9,6 in C28 where SWORD has Esdras."
+3209,1274,Tob.3.7,text differs,Tob.3.7,"The Rages note cites Paralipómenos 6,2 in C28 where SWORD has Esdras."
+3279,1296,Tob.14.7,text differs,Tob.14.7,"The note on Cyrus cites Paralipómenos 1,1 in C28 where SWORD has Esdras."
+3635,1435,1Macc.13.37,label disagrees or missing,1Macc.13.37,The stray leading period in .37. precedes the star's verse number. The branch occurs there.
+3650,1442,1Macc.15.1,label disagrees or missing,1Macc.15.1,The label I. identifies Antiochus in the starred first verse of the letter.
+3652,1442,1Macc.15.11,label disagrees or missing,1Macc.15.11,The label II. stands for 11. Both the verse marker and the name Dora confirm it.
+3659,1445,1Macc.16.1,label disagrees or missing,1Macc.16.1,The label I. identifies John son of Simon in the starred opening verse.
+3663,1446,,no inline marker,1Macc.16.11,C28 p. 1446 introduces Ptolemy at v. 11. The SWORD note matches when the printed II. is read as 11.
+3665,1447,,no inline marker,1Macc.16.15,"Unique normalized SWORD note match, the labeled verse is on C28 p. 1447."
+3667,1449,2Macc.1.1,label disagrees or missing,2Macc.1.1,"The label I. describes the first letter to Jews in Egypt, matching verse 1."
+3708,1463,,no inline marker,2Macc.4.24,"Unique normalized SWORD note match, the labeled verse is on C28 p. 1463."
+3731,1470,2Macc.6.14,label disagrees or missing,2Macc.6.14,The malformed J4. and the judgment of the nations correspond to the explicit 14* marker.
+4081,1587,,no inline marker,Job.28.27,"Unique normalized SWORD note match, the labeled verse is on C28 p. 1587."
+4211,1633,Ps.intro,introduction,Ps.intro,The Ovid quotation is linked to the classical poet in the Psalms introduction before Psalm 1. Keep at book level.
+4268,1652,Ps.9.11,multiple notes at address,Ps.9a.11,Printed Psalm 9a on knowing God's name matches SWORD Ps.9.11 before the numbering restarts.
+4274,1654,Ps.9.3,no SWORD note at address,Ps.9b.3,Second part of the Psalm. The text matches continuous numbering at Ps.9.24.
+4275,1654,Ps.9.5,no SWORD note at address,Ps.9b.5,Second part of the Psalm. The text matches continuous numbering at Ps.9.26.
+4276,1655,Ps.9.11,multiple notes at address,Ps.9b.11,Printed Psalm 9b (10) restarts on p. 1654. The note on the wicked man's thoughts matches SWORD Ps.9.32.
+4277,1655,Ps.9.13,no SWORD note at address,Ps.9b.13,Second part of the Psalm. The text matches continuous numbering at Ps.9.34.
+4278,1655,Ps.9.14,no SWORD note at address,Ps.9b.14,Second part of the Psalm. The text matches continuous numbering at Ps.9.35.
+4279,1656,Ps.9.16,no SWORD note at address,Ps.9b.16,Second part of the Psalm. The text matches continuous numbering at Ps.9.37.
+4280,1656,Ps.9.18,no SWORD note at address,Ps.9b.18,Second part of the Psalm. The text matches continuous numbering at Ps.9.39.
+4701,1787,Ps.55.13,multiple notes at address,Ps.55.13,The first SWORD note on praise matches. C28 gives verse 14 its own note at seq 4702.
+4702,1787,Ps.55.14,unresolved address,Ps.55.14,"The printed note quotes deliverance from falling. Display under Ps.55.13, which also contains verse 14."
+4732,1795,Ps.59.2,multiple notes at address,Ps.59.2,Joab's victory is marked 2 in C28. The separate plea for restoration at seq 4733 is marked 3.
+4733,1795,Ps.59.2,label disagrees or missing,Ps.59.3,Page 1795 prints 3* at the appeal to return. The note quotes that line.
+4841,1830,Ps.70.1,label disagrees or missing,Ps.70.1,The compact label 1ss. begins at the first verse. Preserve the open-ended label.
+4898,1848,,no inline marker,Ps.74.9,"Unique normalized SWORD note match, the labeled verse is on C28 p. 1848."
+4909,1851,Ps.76.8,no SWORD note at address,Ps.76.8,"The note asks about the apparent end of divine favor. The wording, marker and label point to verse 8."
+4963,1865,Ps.79.3,label disagrees or missing,Ps.79.4,"Page 1865 prints 4* at the refrain invoking God's face, repeated at 8 and 20."
+5015,1880,Ps.85.?,unresolved address,Ps.85.1,Page 1880 prints 1* at David's prayer. The note identifies this heading.
+5131,1916,Ps.96.?,unresolved address,Ps.96.1,Page 1916 prints 1* at the opening proclamation of the Lord's reign. Label 1 agrees.
+5179,1929,Ps.102.?,unresolved address,Ps.102.1,Page 1929 prints 1* at the opening blessing by David. Label 1 agrees.
+5324,1973,Ps.113.1,multiple notes at address,Ps.113a.1,Printed Psalm 113a (114) opens with the Exodus and matches SWORD Ps.113.1.
+5326,1973,Ps.113.3,multiple notes at address,Ps.113a.3,Printed Psalm 113a (114) on the Jordan matches SWORD Ps.113.3 except for Josías versus Josué.
+5327,1973,Ps.113.4,multiple notes at address,Ps.113a.4,Printed Psalm 113a (114) on the mountains matches SWORD Ps.113.4.
+5330,1974,Ps.113.1,multiple notes at address,Ps.113b.1,Printed Psalm 113b (115) restarts on p. 1974. The note explicitly identifies a separate psalm and matches SWORD Ps.113.9.
+5331,1975,Ps.113.3,multiple notes at address,Ps.113b.3,Printed Psalm 113b (115) on God's freedom matches SWORD Ps.113.11.
+5332,1975,Ps.113.4,multiple notes at address,Ps.113b.4,Printed Psalm 113b (115) on the idols matches SWORD Ps.113.12.
+5333,1976,Ps.113.10,no SWORD note at address,Ps.113b.10,Second part of the Psalm. The text matches continuous numbering at Ps.113.18.
+5334,1976,Ps.113.12,text differs,Ps.113b.12,Printed Psalm 113b (115) on the blessing matches SWORD Ps.113.20.
+5335,1977,Ps.113.16,no SWORD note at address,Ps.113b.16,Second part of the Psalm. The text matches continuous numbering at Ps.113.24.
+5336,1977,Ps.113.17,no SWORD note at address,Ps.113b.17,Second part of the Psalm. The text matches continuous numbering at Ps.113.25.
+5501,2017,Ps.121.?,unresolved address,Ps.121.1,Page 2017 prints 1* at the pilgrimage song attributed to David. Preserve the label 1 ss.
+5561,2037,Ps.134.10,text differs,Ps.134.10,The C28 references have H and Josías where SWORD has 11 and Josué.
+5573,2041,Ps.136.4,label disagrees or missing,Ps.136.5,"The star appears on 4, but the note labels 5 and quotes the right hand forgetting itself there."
+5675,2075,Ps.149.4,text differs,Ps.149.4,The citation for the humble has S- in C28 and Salmo in SWORD.
+5771,2102,,no inline marker,Prov.9.4,"Unique normalized SWORD note match, C28 p. 2102 invites the simple with acá in place of aquí."
+5932,2135,Prov.21.1,label disagrees or missing,Prov.21.1,"The label I. concerns God's power over hearts, matching the first starred verse."
+6034,2154,,no inline marker,Prov.27.8,"Unique normalized SWORD note match, the labeled verse is on C28 p. 2154."
+6350,2260,Wis.4.10,text differs,Wis.4.10,"The Henoc note cites Eclesiastés 44,16 in C28 and Eclesiástico in SWORD."
+6414,2275,Wis.8.12,text differs,Wis.8.12,"The gesture of silence is marked 12. C28 cites Tob 21,6 where SWORD has Job."
+6529,2304,Wis.17.9,label disagrees or missing,Wis.17.8,"Use printed label 8 for the magicians' humiliation. The star is on 9. The note covers the broader scene, so retain the conflicting marker as evidence."
+6556,2317,Sir.intro,introduction,Sir.intro,The star refers to the Greek translator's prologue before chapter 1. Keep at book level.
+6635,2339,Sir.7.5,text differs,Sir.7.5,"Both label this note 5. C28 has Salmo 342,2 where SWORD has 142,2."
+6659,2344,Sir.8.?,unresolved address,Sir.8.17,The printed l7* uses a lowercase L. The label and quoted judge's decision identify verse 17.
+6763,2368,Sir.16.31,label disagrees or missing,Sir.16.30,"The star falls on 31, but the printed label 30 refers to the Psalms about God's provision for the earth in verse 30."
+6792,2374,Sir.18.24,text differs,Sir.18.24,"C28 gives the second citation as 59,1 and SWORD as 51,9."
+6821,2381,Sir.20.18,label disagrees or missing,Sir.20.18,The unnumbered gloss defines lengua fementida immediately before the inline star in verse 18.
+6946,2412,,no inline marker,Sir.29.15,"Unique normalized SWORD note match, the labeled verse is on C28 p. 2412."
+7206,2476,,no inline marker,Sir.48.16,"Unique normalized SWORD note match, the labeled verse is on C28 p. 2476."
+7217,2479,Sir.49.14,label disagrees or missing,Sir.49.13,The star appears on 14. Label 13 refers to Zorobabel in verse 13. Keep the separate following note 7218 on verse 14.
+7218,2479,,no inline marker,Sir.49.14,C28 p. 2479 names Joshua at v. 14. SWORD differs only by a plural ending after normalization. Move #7217 to Sir.49.13.
+7393,2543,,no inline marker,Isa.16.1,C28 p. 2543 anticipates the lambs in v. 1 on p. 2544. SWORD differs only in the IV Reyes citation after normalization.
+7460,2564,,no inline marker,Isa.24.7,"Unique normalized SWORD note match, the labeled verse is on C28 p. 2564."
+7517,2584,,no inline marker,Isa.30.7,"Unique normalized SWORD note match, the labeled verse is on C28 p. 2584."
+7722,2654,Isa.49.22,text differs,Isa.49.22,"The note on Jerusalem ends with 101,16 in C28. SWORD supplies Salmo."
+7736,2659,,no inline marker,Isa.51.13,"Unique normalized SWORD note match, the labeled verse is on C28 p. 2659."
+7755,2665,,no inline marker,Isa.53.5,"Unique normalized SWORD note match, the labeled verse is on C28 p. 2665."
+7821,2686,,no inline marker,Isa.59.17,"Unique normalized SWORD note match, the labeled verse is on C28 p. 2686."
+7893,2711,Isa.66.15,text differs,Isa.66.15,"The C28 cross-references include an additional citation of Malaquías 4,1."
+7939,2731,Jer.3.23,text differs,Jer.3.23,The same note on forbidden worship reads tos collados in C28 and los collados in SWORD.
+8132,2802,Jer.23.9,text differs,Jer.23.9,The note on false prophets ends with a different list of verse references in C28.
+8211,2830,,no inline marker,Jer.31.14,"Unique normalized SWORD note match, the labeled verse is on C28 p. 2830."
+8272,2853,Jer.37.21,unresolved address,Jer.37.21,"The printed verse gives Zedekiah's order. Display under Jer.37.20, which also contains verse 21."
+8284,2857,,no inline marker,Jer.39.5,"Unique normalized SWORD note match, the labeled verse is on C28 p. 2857."
+8324,2872,,no inline marker,Jer.45.5,"Unique normalized SWORD note match, the labeled verse is on C28 p. 2872."
+8394,2893,Jer.50.20,text differs,Jer.50.20,C28 spells out etcétera where SWORD uses etc.
+8486,2933,Lam.5.21,no SWORD note at address,Lam.5.21,The PDF repeats number 21 at the end of chapter 5. The call to conversion is in the first 21 and in SWORD verse 21.
+8548,2958,Ezek.1.1,label disagrees or missing,Ezek.1.1,The lowercase l. labels the opening verse. The note quotes the thirtieth year there.
+8593,2973,,no inline marker,Ezek.5.13,"Unique normalized SWORD note match, the labeled verse is on C28 p. 2973."
+8613,2980,Ezek.8.3,multiple notes at address,Ezek.8.3,The verse marker introduces the idol of jealousy. A second marker on guedeja gives the separate glossary note at seq 8614.
+8614,2980,Ezek.8.3,label disagrees or missing,Ezek.8.3,A second star after guedeja marks a separate definition. Display alongside note 8613 in the same verse.
+8692,3006,,no inline marker,Ezek.16.33,"Unique normalized SWORD note match, the labeled verse is on C28 p. 3006."
+8908,3086,,no inline marker,Ezek.36.7,"Unique normalized SWORD note match, the labeled verse is on C28 p. 3086."
+9179,3190,,no inline marker,Dan.8.11,"Unique normalized SWORD note match, the labeled verse is on C28 p. 3190."
+9206,3200,Dan.10.12,text differs,Dan.10.12,"C28 leaves the book name implicit at 39,1. SWORD supplies Eclesiástico."
+9284,3228,,no inline marker,Hos.2.14,"Unique normalized SWORD note match, the labeled verse is on C28 p. 3228."
+9370,3252,,no inline marker,Hos.11.2,"Unique normalized SWORD note match, the verse spans pp. 3252–3253."
+9423,3273,,no inline marker,Joel.2.29,"Unique normalized SWORD note match, the labeled verse is on C28 p. 3274."
+9538,3311,,no inline marker,Obad.1.17,"Unique normalized SWORD note match, the labeled verse is on C28 p. 3312."
+9625,3347,,no inline marker,Mic.7.12,"Unique normalized SWORD note match, the labeled verse is on C28 p. 3347."
+9629,3347,,no inline marker,Mic.7.18,"Unique normalized SWORD note match, the labeled verse is on C28 p. 3348."
+9710,3378,Zeph.2.14,text differs,Zeph.2.14,Matching chapter and verse citations have la. in C28 and Isaías in SWORD.
+9916,3466,Matt.2.23,text differs,Matt.2.23,The note on Nazaret has variant cross-references in C28 and SWORD.
+9920,3467,Matt.3.10,text differs,Matt.3.10,C28 includes an editorial comparison with the Biblia de Jerusalén numbering of Malachi.
+9929,3469,Matt.4.16,text differs,Matt.4.16,Both C28 marker and label point to 16. SWORD labels the same Isaiah citation 15 s.
+9996,3487,Matt.9.13,text differs,Matt.9.13,"C28 cites 1 Sam. 15,22 where SWORD uses 1 Re. 15,22."
+10015,3491,Matt.10.28,text differs,Matt.10.28,C28 spells Gehenna with two n's. The references match.
+10051,3502,Matt.13.23,multiple notes at address,Matt.13.23,"The first SWORD note matches the phrase La comprende. C28 puts the next note at verse 24, seq 10052."
+10052,3502,Matt.13.24,no SWORD note at address,Matt.13.24,The printed label and star agree. SWORD places the same note at Matt.13.23.
+10072,3509,Matt.15.5,no SWORD note at address,Matt.15.5,The printed label and star agree. SWORD places the same note at Matt.15.6.
+10073,3509,Matt.15.8,no SWORD note at address,Matt.15.8,The printed label and star agree. SWORD places the same note at Matt.15.9.
+10110,3521,Matt.19.16,no SWORD note at address,Matt.19.16,The printed label and star agree. SWORD places the same note at Matt.19.17.
+10163,3538,Matt.24.23,no SWORD note at address,Matt.24.23,The printed label and star agree. SWORD places the same note at Matt.24.24.
+10164,3539,Matt.24.24,multiple notes at address,Matt.24.24,"The second SWORD note matches the elect. C28 puts the preceding note at verse 23, seq 10163."
+10262,3571,Mark.4.40,multiple notes at address,Mark.4.40,The first SWORD note on the storm matches. C28 gives verse 41 its own note at seq 10263.
+10263,3571,Mark.4.41,unresolved address,Mark.4.41,"The printed question follows verse 40. Display under Mark.4.40, which contains both verses and has its own note."
+10282,3578,Mark.7.6,no SWORD note at address,Mark.7.6,The printed label and star agree. SWORD places the same note at Mark.7.7.
+10307,3586,Mark.9.40,no SWORD note at address,Mark.9.40,The printed label and star agree. SWORD places the same note at Mark.9.41.
+10312,3587,Mark.10.1,text differs,Mark.10.1,The list of references differs in the Matthew citation and the Deuteronomy range.
+10325,3591,Mark.11.2,no SWORD note at address,Mark.11.2,The marker follows the village in verse 2. The footnote identifies it as Betfagé.
+10343,3596,Mark.12.38,text differs,Mark.12.38,C28 explicitly explains its editorial reassignment of the note on scribes from verse 36 to 38.
+10386,3607,Mark.15.10,no SWORD note at address,Mark.15.10,The printed label and star agree. SWORD places the same note at Mark.15.11.
+10408,3612,Mark.16.19,no SWORD note at address,Mark.16.19,The note quotes the right hand of God at the end of verse 19 on page 3612.
+10461,3630,Luke.4.18,no SWORD note at address,Luke.4.18,The printed label and star agree. SWORD places the same note at Luke.4.19.
+10511,3646,Luke.8.10,text differs,Luke.8.10,"The Isaiah 6,9 citation has ss. in C28 and s. in SWORD."
+10530,3652,Luke.9.27,text differs,Luke.9.27,C28 abbreviates the parallel passages as Mt. and Mc. The numbers agree.
+10531,3652,Luke.9.28,text differs,Luke.9.28,C28 labels the Transfiguration note 28 ss. and SWORD has 28 s.
+10607,3678,Luke.15.17,no SWORD note at address,Luke.15.17,The note paraphrases the return to himself in verse 17.
+10637,3687,Luke.18.7,text differs,Luke.18.7,"The Psalm 93,1 citation has ss. in C28 and s. in SWORD."
+10646,3689,Luke.18.30,text differs,Luke.18.30,C28 abbreviates Marcos as Mc. in the note on the hundredfold reward.
+10659,3692,Luke.19.29,text differs,Luke.19.29,The same entry on Betfagé and Betania has minor range and spelling differences.
+10666,3694,Luke.20.1,text differs,Luke.20.1,C28 labels the note 1 ss. and SWORD has 1 s. The references agree.
+10667,3694,Luke.20.9,text differs,Luke.20.9,The note on the vineyard differs only in the s. or ss. range abbreviation.
+10699,3703,Luke.22.29,no SWORD note at address,Luke.22.29,The printed label and star agree. SWORD places the same note at Luke.22.28.
+10709,3706,Luke.22.66,text differs,Luke.22.66,C28 labels the note 66 ss. and SWORD has 66 s. The references agree.
+10937,3761,John.11.25,text differs,John.11.25,C28 expands the invitation to read Paul attentively before the same references.
+11001,3777,John.14.30,multiple notes at address,John.14.30,The first SWORD note matches the full C28 note across the page break. C28 labels seq 11002 separately as 31.
+11002,3778,John.14.31,no SWORD note at address,John.14.31,The printed label and star agree. SWORD places the same note at John.14.30.
+11035,3787,John.17.1,multiple notes at address,John.17.1,The first SWORD note matches the high priestly prayer. C28 gives verse 2 a separate note at seq 11036.
+11036,3787,John.17.2,no SWORD note at address,John.17.2,The printed label and star agree. SWORD places the same note at John.17.1.
+11058,3792,John.18.13,multiple notes at address,John.18.13,"The first SWORD note on Anás matches. C28 puts the following note at verse 14, seq 11059."
+11059,3792,John.18.14,no SWORD note at address,John.18.14,The printed label and star agree. SWORD places the same note at John.18.13.
+11082,3799,John.19.35,text differs,John.19.35,C28 spells out Juan where SWORD abbreviates Jn.
+11213,3838,Acts.7.60,unresolved address,Acts.7.60,"The printed note quotes Stephen falling asleep. Display under Acts.7.59, which also contains verse 60."
+11228,3842,Acts.8.36,label disagrees or missing,Acts.8.37,"The bracketed [37*] is an omission. Retain the note at 37, also visible beside 38. No verse supplied."
+11235,3844,Acts.9.8,no SWORD note at address,Acts.9.8,The printed label and star agree. SWORD places the same note at Acts.9.9.
+11250,3848,Acts.9.43,label disagrees or missing,Acts.9.43,"The label says 42, but the star after curtidor and Peter lodging with the tanner both identify verse 43."
+11277,3857,Acts.12.5,text differs,Acts.12.5,The Greek term for unceasing prayer reads ectenoos in C28 and echemos in SWORD.
+11288,3861,Acts.13.12,no SWORD note at address,Acts.13.12,"The proconsul believes in verse 12, where C28 marks the note about his conversion."
+11399,3888,Acts.18.28,text differs,Acts.18.28,The Old Testament gloss has por in C28 and per in SWORD.
+11404,3889,Acts.19.8,text differs,Acts.19.8,"C28 supplies references to 17,7 and 20,25 in place of three asterisks in SWORD."
+11413,3891,Acts.19.24,multiple notes at address,Acts.19.24,Keep one printed note. The SWORD segment on Diana begins mid-line after the passage on Demetrio in C28.
+11536,3927,Rom.1.1,multiple notes at address,Rom.1.1,Keep one printed note. Separado starts mid-line in C28 after the introduction to Romans. SWORD splits it off.
+11659,3963,Rom.11.34,text differs,Rom.11.34,"The Isaiah citation is 40,13 in C28 and 40,3 in SWORD."
+11782,4001,1Cor.9.1,text differs,1Cor.9.1,The C28 marker follows verse 1 and the note is labelled 1. SWORD labels the identical citation list 2.
+11872,4028,1Cor.15.53,text differs,1Cor.15.53,C28 adds the transformation of the living and a reference to verse 55 in the note marked 53.
+11887,4032,2Cor.1.5,text differs,2Cor.1.5,"The reference to 7,4 has esto in C28 and está in SWORD."
+11970,4055,2Cor.11.13,text differs,2Cor.11.13,"C28 cites 2 Pe. 3,3 where SWORD reads 11 Pe. 3,3."
+11998,4064,Gal.1.8,no SWORD note at address,Gal.1.8,The printed label and star agree. SWORD places the same note at Gal.1.9.
+12070,4082,Gal.6.17,no SWORD note at address,Gal.6.17,The printed label and star agree. SWORD places the same note at Gal.6.18.
+12164,4111,Phil.2.17,no SWORD note at address,Phil.2.17,The printed label and star agree. SWORD places the same note at Phil.2.18.
+12165,4111,Phil.2.20,text differs,Phil.2.20,The reference to the next verse is abbreviated v. sig. in C28 and spelled out in SWORD.
+12246,4135,1Thess.2.19,no SWORD note at address,1Thess.2.19,The printed label and star agree. SWORD places the same note at 1Thess.2.20.
+12276,4145,2Thess.2.7,multiple notes at address,2Thess.2.7,Keep one printed note. The second SWORD segment El que ahora detiene begins mid-line in C28 without a new marker.
+12285,4148,2Thess.3.17,no SWORD note at address,2Thess.3.17,The printed label and star agree. SWORD places the same note at 2Thess.3.18.
+12286,4149,1Tim.1.2,no SWORD note at address,1Tim.1.2,The star follows Timothy by name at verse 2. The note describes him.
+12363,4173,2Tim.4.8,text differs,2Tim.4.8,C28 includes an additional clause beginning Romano and abbreviates the reference to verses.
+12393,4182,Phlm.1.1,no SWORD note at address,Phlm.1.1,C28 prints the star after the opening salutation to Philemon in verse 1.
+12500,4213,Heb.11.19,no SWORD note at address,Heb.11.19,The printed label and star agree. SWORD places the same note at Heb.11.18.
+12505,4214,Heb.11.28,text differs,Heb.11.28,C28 labels the note 28 ss. and SWORD has 28 s. The references agree.
+12506,4214,Heb.11.33,no SWORD note at address,Heb.11.33,The printed label and star agree. SWORD places the same note at Heb.11.34.
+12510,4216,Heb.12.11,text differs,Heb.12.11,"The final citation of Job 4,4 has Jb. in C28 and Job. in SWORD."
+12526,4219,Heb.13.5,text differs,Heb.13.5,"The Psalm 33,4 citation has ss. in C28 and s. in SWORD."
+12635,4249,1Pet.3.1,no SWORD note at address,1Pet.3.1,"The instruction to wives begins in verse 1, which carries the star."
+12738,4278,1John.3.8,text differs,1John.3.8,"C28 places the citation of 2,29 at the end of seq 12737. The note marked 8 starts at the reference to verse 5."
+12759,4282,1John.4.11,text differs,1John.4.11,C28 reads fraterno alone where SWORD also suggests paterno.
+12767,4285,1John.5.4,text differs,1John.5.4,C28 gives 8 s. after the reference to 1 Pe. 5.
+12854,4313,Rev.3.5,text differs,Rev.3.5,"The C28 note includes an additional reference to 32,33."
+12861,4315,Rev.3.14,no SWORD note at address,Rev.3.14,"C28 places Amén in 14. SWORD puts the second half of 14 in 15, so also show the note there."
+12862,4315,Rev.3.15,multiple notes at address,Rev.3.15,"The Pius XII note matches the second SWORD note. The separate Amén marker belongs to printed verse 14, seq 12861."
+12965,4346,Rev.14.2,text differs,Rev.14.2,The new song reads cántico nuevo in C28 and cántico muevo in SWORD.
+12979,4350,Rev.15.3,multiple notes at address,Rev.15.3,Keep one printed note. The SWORD segment Rey de las naciones starts mid-line after the Pirot passage in C28.

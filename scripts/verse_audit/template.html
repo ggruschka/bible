@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Straubinger · Verse comparison</title>
+<style>
+:root{color-scheme:light;--forest:#163f38;--ink:#20352f;--sub:#50635e;--line:#dbdfd6;--rust:#8a3c28;--gold:#805712;--paper:#f8f8f3}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);font:16px/1.53 "Segoe UI",sans-serif;background:var(--paper)}main,header>div{max-width:1120px;padding:0 28px;margin:auto}header{background:#123d35;color:#fff;padding:36px 0 30px}
+h1,h2,p{margin:0}h1{font:normal clamp(30px,5vw,47px)/1.20 Georgia,serif;letter-spacing:-.7px;margin:6px 0 9px}h2{font:normal 24px/1.2 Georgia,serif}header p{color:#e2eee7;font-size:16px}small,.kicker{font:650 12px/1.4 "Segoe UI",sans-serif;text-transform:uppercase;letter-spacing:1.35px}.kicker{color:#cfdcc7}
+a{color:var(--forest);text-underline-offset:3px}a:hover{text-decoration-thickness:2px}.links{display:flex;flex-wrap:wrap;gap:8px 21px;margin:16px 0 0;font-size:14px}.links a{color:white}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);margin:23px 0;gap:12px}.stats button{font:inherit;text-align:left;background:white;border-color:var(--line);padding:14px 18px;font-size:14px}
+.stats strong{display:block;color:var(--forest);font:normal 32px Georgia,serif;margin-bottom:4px}button,input,select{background:white;border:1px solid #aebfb7;border-radius:6px;font:inherit;color:var(--ink);padding:9px 13px}button,select,summary{cursor:pointer}button:hover,select:hover,.stats button.active{border-color:var(--forest);background:#eff6ed}
+button:disabled{opacity:.4;cursor:default}summary{font-size:14px;font-weight:600}.method{padding:14px 0;border-top:1px solid var(--line);color:var(--sub);margin-bottom:8px}.method p{font-size:15px;max-width:85ch;margin:9px 0}.method code{font-size:12px;overflow-wrap:anywhere}
+.filters{display:grid;grid-template-columns:1fr 1fr 1.5fr;gap:10px}label{font-size:13px;font-weight:600}select,input{font-weight:400;font-size:15px;width:100%;margin-top:5px;height:44px}
+nav{display:flex;gap:10px;align-items:center;margin:15px 0}nav span{flex:1;font-size:14px;color:var(--sub)}nav button{font-size:14px;padding:6px 12px}
+article{background:white;border:1px solid var(--line);border-radius:8px;margin:0 0 18px;padding:22px 24px}article header{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;background:none;color:var(--ink);padding:0 0 14px}article header span{font-size:14px;color:var(--sub)}article header a{margin-left:auto;font-size:14px}b.tag{background:#f0f3ef;color:var(--sub);padding:3px 8px;font-size:13px;border-radius:4px}.tag.Clear,.tag.Boundary{background:#f8e6e1;color:var(--rust)}.tag.Likely,.tag.Review{background:#fff1cf;color:#6b4608}
+.notes{border-top:1px solid var(--line);padding:13px 0 0;font-size:15px;color:var(--sub)}
+.tag.Verified,.tag.Separated{background:#ddefdf;color:#174e3c}.tag.Editorial{background:#e5eff9;color:#21476b}.proposal.previous{background:#f6f5f0;border-color:#a1a99e}.proposal.previous mark{background:#fce5b5}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:25px;margin:14px 0}.cols p,.proposal p{font:18px/1.48 Georgia,serif;overflow-wrap:anywhere;white-space:pre-wrap}.cols small,.proposal small{color:var(--sub);display:block;margin-bottom:6px}
+mark{color:inherit;background:#fce5b5;border-radius:2px}.left mark{background:#f8ded3}.proposal{background:#eff6ef;border-left:3px solid #467a6a;margin:15px 0;padding:13px 16px}.proposal mark{background:#c1e4ce}.proposal p+p{margin-top:7px}
+.proof{padding-top:12px;border-top:1px solid var(--line)}.proof img{display:block;margin:10px 0;max-width:100%;height:auto}.proof a{display:block;font-size:13px;margin:12px 0 0}footer{margin:18px 0 48px;color:var(--sub);font-size:14px}
+@media(max-width:740px){main,header>div{padding:0 15px}.filters,.cols{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr;gap:8px}.stats button{padding:10px}.stats strong{font-size:27px}.cols{gap:10px}article{padding:15px}article header a{margin-left:0}nav{flex-wrap:wrap}}
+</style>
+<header><div>
+<div class="kicker">Straubinger &nbsp; / &nbsp; SWORD and Corrección 28</div>
+<h1 id="title">Verse comparison</h1>
+<p>73 books · 1,334 chapters · 35,820 distinct references &nbsp; · &nbsp; Read-only audit</p>
+<div class="links"><a href="all-verses.csv">All references · CSV</a><a href="findings.csv">Findings · CSV</a><a id="pdf" target="_blank" rel="noopener">Source PDF</a></div>
+</div></header>
+<main>
+<div class="stats">
+<button id="text-status"></button>
+<button id="dash-status"></button>
+<button id="intro-status"></button>
+<button id="review-status" data-show="Review"></button>
+</div>
+<p id="summary"></p>
+<details class="method"><summary>Coverage, method and limitations</summary>
+<p id="counts"></p>
+<p>Categories are cumulative in that order. Each row is counted once, at the last applicable step. Accents here include acute accents and the diaeresis on ü. The letter ñ remains distinct.</p>
+<p>The 29 references unique to C28 occur within a nearby SWORD verse. Two references unique to SWORD repeat Sirach 29:16–18. Two hold only closing punctuation for the empty markers at Mark 9:44 and 46. Acts 8:37 is also a bracketed number with no separate text row in either edition.</p>
+<p>Poppler read all 4,381 PDF pages independently of the PyMuPDF importer. The check preserves case, accents, punctuation, and the printed sequence, restoring labels and separate editorial markers for matching. It excludes footnotes and headings, including seven mid-verse section titles. It checks every passage on its recorded pages, in order, and inspects the <a href="pdf-gaps.csv">intervening fragments</a> for omitted material. The 956 fragments consist of 64 book openings and 892 headings or references.</p>
+<p>The spacing check compares PDF text runs, line endings and horizontal gaps. A sample of full pages and suspect passages was inspected visually. Excerpts below are rendered from the original PDF and can include neighboring verses. Automated matching cannot certify the wording of the original translation or resolve ambiguous typography. The 74 reviewed labels and splits are available in their own filter. The ledger contains all references, including exact matches.</p>
+<p id="verified-method" hidden>All 35,791 SWORD readings match the original audit fingerprint. Reversing only the approved edits in memory restores the exact original C28 fingerprint. The corrected readings were checked independently against the placement of PDF text runs, two SymbolMT glyphs on pages 919 and 1001 and the appendix on page 2949. The chapter 6 heading, title and introduction are stored separately from Baruch 5:9.</p>
+<p>Highlighting compares SWORD with C28. A middle dot in a highlight represents a space. C28 preserves source spellings, including apparent printing errors. The search accepts English, Spanish or OSIS book names. The report works offline and the PDF links refer to the local original.</p>
+<code id="hash"></code></details>
+<div class="filters" id="filters">
+<label>Show<select id="view"><option value="flags">All findings (39)</option><option id="clear" value="Clear">Clear corrections (23)</option><option id="dash" value="Likely"></option><option id="boundary" value="Boundary">Boundary (1)</option><option id="review" value="Review"></option><option id="diff" value="diff">Edition differences</option><option value="only">One edition only (33)</option><option value="boundaries">Reviewed labels and splits (74)</option><option value="source">Selected source anomalies</option><option value="all">All report entries</option></select></label>
+<label>Book<select id="book"><option value="">All books</option></select></label>
+<label>Reference or text<input type="search" id="query" placeholder="e.g. 1 Kings 8:42 or Yahvé"></label></div>
+<nav id="top"></nav><div id="results"></div><nav id="bottom"></nav>
+<footer>This snapshot preserves both local editions. To see the print context, use the page link on each entry.</footer>
+</main>
+<script>
+const data=/*DATA*/null;
+const $=id=>document.getElementById(id);
+const view=$('view'),book=$('book'),query=$('query');
+const after=!!data.appendix, counts=data.counts;
+const isDash=r=>r.kind==='Opening dash'||r.kind==='Dash style';
+const dashes=data.rows.some(r=>r.status==='Verified'&&isDash(r));
+const editorial=data.rows.some(r=>r.status==='Editorial');
+const num=n=>n.toLocaleString('en-US');
+const differences=Object.values(counts).reduce((a,b)=>a+b,0)-counts.Exact;
+$('counts').textContent='Of 35,787 shared references, '+num(counts.Exact)+' match exactly. The other '+num(35787-counts.Exact)+' differ in spacing ('+num(counts.Spacing)+'), punctuation ('+num(counts.Punctuation)+'), capitalization ('+num(counts.Case)+'), accents ('+num(counts.Accents)+'), structure ('+num(counts.Structure)+') or letters and wording ('+num(counts.Wording)+').';
+$('diff').textContent='Edition differences ('+num(differences)+')';
+$('text-status').dataset.show=dashes?'initial':after?'Verified':'Clear';
+$('text-status').innerHTML='<strong>23</strong>'+(after?'Verified text corrections':'Clear text corrections');
+$('dash-status').dataset.show=dashes?'dashes':'Likely';
+$('dash-status').innerHTML=dashes?'<strong>14</strong>Verified dash edits':'<strong>12</strong>Open dash spacing questions';
+$('dash').value=dashes?'dashes':'Likely';
+$('dash').textContent=dashes?'Verified dash edits (14)':'Open dash spacing questions (12)';
+$('review-status').innerHTML=dashes?'<strong>1</strong>Open · Amos 5:14':'<strong>3</strong>Open editorial questions';
+$('review').textContent=dashes?'Open · Amos 5:14 (1)':'Open editorial questions (3)';
+if(editorial){
+ $('review-status').dataset.show=$('review').value='Editorial';
+ $('review-status').innerHTML='<strong>1</strong>Approved reading · Amos 5:14';
+ $('review').textContent='Approved editorial reading (1)';
+}
+$('intro-status').dataset.show=after?'Separated':'Boundary';
+$('intro-status').innerHTML='<strong>1</strong>'+(after?'Introduction preserved':'Misplaced introduction');
+$('summary').textContent=dashes?'All 35,816 C28 passages were checked against the PDF. The audit verified 37 text changes and the introduction moved to Baruch 6. Amos 5:14 is the only open case. Its text and every SWORD reading remain unchanged.':after?'All 35,816 C28 passages were checked against the PDF. The 23 approved text corrections and the move of the introduction to Baruch 6 are verified. The 15 open questions and all SWORD readings remain unchanged.':'All 35,816 C28 passages match the ordered PDF text layer after removing layout spaces and accounting for printed labels and headings. The printed pages reveal errors that both text decoders share. This snapshot shows the readings before correction.';
+if(after){
+ document.title='Straubinger · Correction check';
+ $('title').textContent='Verse comparison after corrections';
+ $('verified-method').hidden=false;
+ if(editorial){
+  $('summary').textContent='All 39 findings are resolved. The audit verified 37 text corrections and the move of the introduction to Baruch 6. Amos 5:14 uses the approved editorial reading. All SWORD readings remain unchanged.';
+  $('verified-method').textContent+=' For Amos 5:14 the PDF check uses the printed line order. The approved reading is checked separately, and the original text is preserved below and in both CSV files.';
+ }
+ $('clear').value=dashes?'initial':'Verified';$('clear').textContent=dashes?'First text corrections (23)':'Verified corrections (23)';
+ $('boundary').value='Separated';$('boundary').textContent='Introduction preserved (1)';
+ if(dashes){
+  $('verified-method').textContent+=' The second review approved 12 opening dash joins and two SymbolMT minus signs (U+2212) on pages 2560 and 3024.';
+  view.add(new Option('All verified text changes (37)','Verified'),1);
+ }else view.add(new Option('All open questions (15)','open'),1);
+}
+const clean=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const per=15;
+let page=0,rows=[];
+$('pdf').href=data.pdf;
+$('hash').textContent='PDF SHA-256  '+data.sha;
+for(const [cat,n] of Object.entries(data.counts))if(cat!=='Exact')view.add(new Option(cat+' ('+n.toLocaleString('en-US')+')',cat));
+const books=new Map();
+for(const r of data.rows){
+ books.set(r.code,r.title.replace(/ \d+:\d+$/,''));
+ r.search=clean([r.ref,r.alias,r.title,r.kind,r.detail,r.intro,r.intro&&after?data.appendix.title:'',r.before,...r.lines].join(' ').replace(/<\/?mark>/g,'').replaceAll('·',' '));
+}
+for(const [code,name] of books)book.add(new Option(name,code));
+const link=(n,t)=>'<a target="_blank" rel="noopener" href="'+data.pdf+'#page='+n+'">'+t+'</a>';
+function card(r){
+ const badges=r.status?'<b class="tag '+r.status+'">'+r.status+' · '+esc(r.kind)+'</b>':'';
+ let s='<article><header><h2>'+esc(r.title)+'</h2><span>'+esc(r.ref)+'</span>'+badges+'<b class="tag">'+r.cat+'</b>'+link(r.first,'PDF p. '+r.first)+(r.last!=r.first?' '+link(r.last,'p. '+r.last):'')+'</header>';
+ if(r.detail)s+='<p class="notes">'+esc(r.detail)+'</p>';
+ s+='<div class="cols">'+r.lines.map((l,i)=>'<div class="'+(i?'right':'left')+'"><small>'+(i?'Corrección 28':'SWORD')+'</small><p lang="es">'+(l||'<i>No separate verse row</i>')+'</p></div>').join('')+'</div>';
+ if(r.before)s+='<div class="proposal previous"><small>'+(r.status==='Editorial'?'As printed on page 3294':'Original C28 reading')+'</small><p lang="es">'+r.before+'</p></div>';
+ if(r.proposed)s+='<div class="proposal"><small>'+(r.status==='Likely'?'Possible reading · unchanged':'Proposed C28 reading')+'</small><p lang="es">'+r.proposed+'</p>'+(r.intro?'<p><small>Preserve before Baruch 6</small>'+esc(r.intro)+'</p>':'')+'</div>';
+ if(r.intro&&after)s+='<div class="proposal"><small>Stored before Baruch 6 · '+link(data.appendix.page,'PDF p. '+data.appendix.page)+'</small><p lang="es"><b>'+esc(data.appendix.heading)+'</b><br><i>'+esc(data.appendix.title)+'</i></p><p lang="es">'+esc(r.intro)+'</p></div>';
+ if(r.boxes.length)s+='<details class="proof" '+(r.status?'open':'')+'><summary>Printed excerpt</summary>'+r.boxes.map(([p,i])=>link(p,'Page '+p)+'<img alt="Printed lines near '+esc(r.ref)+' on page '+p+'" loading="lazy" src="data:image/jpeg;base64,'+data.images[i]+'">').join('')+'</details>';
+ return s+'</article>';
+}
+function render(){
+ const first=page*per,items=rows.slice(first,first+per);
+ $('results').innerHTML=items.map(card).join('');
+ const controls='<span aria-live="polite">'+(rows.length?(first+1)+'–'+(first+items.length)+' of '+rows.length.toLocaleString('en-US'):'No entries in this view. Try all report entries.')+'</span><button data-step="-1" '+(page?'':'disabled')+'>Previous</button><button data-step="1" '+(first+per>=rows.length?'disabled':'')+'>Next</button>';
+ $('top').innerHTML=controls;$('bottom').innerHTML=rows.length>per?controls:'';
+ document.querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>{page+=Number(b.dataset.step);render();$('filters').scrollIntoView()});
+ document.querySelectorAll('[data-show]').forEach(b=>b.classList.toggle('active',b.dataset.show===view.value));
+}
+function update(){
+ const s=clean(query.value),v=view.value;
+ rows=data.rows.filter(r=>(!book.value||book.value===r.code)&&(!s||r.search.includes(s))&&(
+ v==='all'||(v==='flags'&&r.status)||(v==='boundaries'&&r.review)||(v==='source'&&r.source)||(v==='diff'&&r.cat!=='Exact')||
+ (v==='initial'&&r.status==='Verified'&&!isDash(r))||(v==='dashes'&&r.status==='Verified'&&isDash(r))||
+ (v==='only'&&r.cat.endsWith('only'))||(v==='open'&&['Likely','Review'].includes(r.status))||r.status===v||r.cat===v));
+ const order=dashes?['Editorial','Review','Verified','Separated']:['Clear','Verified','Boundary','Separated','Likely','Review'];
+ if(v==='flags')rows.sort((a,b)=>order.indexOf(a.status)-order.indexOf(b.status));
+ page=0;render();
+}
+view.onchange=book.onchange=query.oninput=update;
+document.querySelectorAll('[data-show]').forEach(b=>b.onclick=()=>{view.value=b.dataset.show;query.value=book.value='';update()});
+update();
+</script>
+</html>
