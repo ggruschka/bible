@@ -2,6 +2,14 @@
 
 A SQLite database designed to hold **multiple Bibles** with shared cross-references, footnotes, and full-text search. The schema supports any number of Bibles across different canons (Catholic, Protestant, Orthodox) and languages.
 
+## Optional parallel library
+
+The verse explorer can read an independent Bibliotheca index. When the sibling folder `../bibliotheca/data` contains both `bibliotheca.sqlite` and `graph.sqlite`, it shows Vulgate parallels, references from Straubinger's notes, and sections citing or commenting on the current verse. Set `BIBLIOTHECA_DATA` to use another directory. Both databases open read-only. Bible also runs on its own.
+
+The first filter shows works from before Vatican II. A cited verse can belong to a larger range. References to an entire chapter are kept separate from verse matches. The index matches addresses in the Corrección 28 numbering scheme. Differences between editions still need textual review.
+
+With the optional library installed use its **Start Study.cmd** launcher for both readers, or start them separately on loopback ports 8501 and 8765. The URL [1 Corinthians 15:51](http://127.0.0.1:8501/?ref=1Cor.15.51) opens the default edition's verse explorer. Use [the chapter](http://127.0.0.1:8501/?ref=1Cor.15) for context.
+
 ## Current Data
 
 | Content | Count |

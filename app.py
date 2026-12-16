@@ -7,6 +7,7 @@ Run with:  streamlit run app.py
 
 import html as html_mod
 import inspect
+import sqlite3
 import sys
 import os
 from collections import Counter
@@ -16,8 +17,9 @@ import streamlit as st
 # Add scripts/ to path so we can import the existing API
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'scripts'))
 
+import bibliotheca
 from query_bible import (
-    get_conn, available_bibles, resolve_book,
+    get_conn, available_bibles, default_bible_id, resolve_book,
     get_verse, get_chapter, get_chapter_introduction, search_text,
     get_footnotes, get_chapter_footnotes, footnote_verses, get_cross_refs,
 )
@@ -62,15 +64,15 @@ def load_books(bible_id):
     try:
         rows = conn.execute("""
             SELECT DISTINCT b.id, b.name_es, b.abbrev_es, b.category, b.testament_id,
-                            v.chapter_number
+                            v.chapter_number, b.osis_id
             FROM book b JOIN verse v ON v.book_id=b.id
             WHERE v.bible_id=?
             ORDER BY b.id, v.chapter_number
         """, (bible_id,))
         books = {}
-        for book_id, name, abbrev, category, testament_id, chapter in rows:
+        for book_id, name, abbrev, category, testament_id, chapter, osis in rows:
             book = books.setdefault(book_id, {
-                'id': book_id, 'name': name, 'abbrev': abbrev, 'category': category,
+                'id': book_id, 'name': name, 'abbrev': abbrev, 'category': category, 'osis': osis,
                 'testament_id': testament_id, 'chapters': [],
             })
             book['chapters'].append(chapter)
@@ -126,6 +128,30 @@ def navigate_to_verse_tab(book_id, chapter, verse):
     """Set up the verse explorer tab with a specific verse."""
     st.session_state['_open_tab'] = 'Versiculo'
     st.session_state['_open_verse'] = (book_id, chapter, verse)
+
+
+def open_reference():
+    """Consume an incoming Bibliotheca link once, before creating keyed widgets."""
+    ref = st.query_params.get("ref")
+    if ref == st.session_state.get("_opened_ref"):
+        return
+    st.session_state["_opened_ref"] = ref
+    if not ref:
+        return
+    address = bibliotheca.parse_address(ref)
+    if address:
+        osis, chapter, verse = address
+        edition = default_bible_id()
+        book = next((b for b in load_books(edition).values() if b['osis'] == osis), None)
+        if book and chapter in book["chapters"]:
+            key = (book["id"], chapter)
+            if verse is None or get_verse(*key, verse, edition) or get_footnotes(*key, verse, edition):
+                st.session_state["_bible_id"] = edition
+                navigate_to_chapter(*key)
+                if verse is not None:
+                    navigate_to_verse_tab(*key, verse)
+                return
+    st.warning("No se encontró la referencia solicitada en esta edición.")
 
 
 def parse_ref(ref_str):
@@ -528,6 +554,80 @@ def render_search_semantica(bible_id):
 
 # ─── Tab 3: Versiculo ───
 
+PERIOD_LABELS = {
+    "pre": "Antes del Vaticano II",
+    "council": "Vaticano II",
+    "post": "Después del Vaticano II",
+    "all": "Todos los períodos",
+}
+
+
+def display_bibliotheca_passage(item):
+    """Keep the original citation text separate from the destination preview."""
+    url = bibliotheca.section_url(item["work"], item["locator"])
+    title = html_mod.escape(f"{item['title']} · {item['locator']}")
+    st.html(f'<a href="{url}" target="_blank" rel="noopener noreferrer"><b>{title}</b> ↗</a>')
+    desc = [PERIOD_LABELS.get(item["period"], item["period"])]
+    if item["source_kind"] == "apparatus":
+        desc.append("Cita en las notas de la página · enlace al inicio de la página")
+    elif item["source_kind"] == "endnote":
+        desc.append("Referencia en una nota de la edición")
+    if item["source_note"] is not None:
+        desc.append(f"Nota de Straubinger · {item['source_locator']}")
+    if item["relation"] == "comments_on":
+        desc.append("Comentario al versículo")
+    else:
+        desc.append(item["evidence"])
+    st.html(f"<small>{html_mod.escape(' · '.join(desc))}</small>")
+    sides = [(lang, body) for lang, body in (
+        ("LA", item["latin"]), (item["language"].upper(), item["vernacular"])) if body]
+    columns = st.columns(2) if len(sides) == 2 else [st.container()]
+    for column, (lang, body) in zip(columns, sides):
+        with column:
+            st.html(f"<small><b>{lang}</b> · {html_mod.escape(body)}</small>")
+
+
+def render_bibliotheca(osis, chapter, verse, notes):
+    if not bibliotheca.installed():
+        return
+    with st.expander("Bibliotheca", expanded=True):
+        period = st.selectbox("Período de las obras", list(PERIOD_LABELS),
+                              format_func=PERIOD_LABELS.get, key="_library_period")
+        try:
+            results = bibliotheca.lookup(osis, chapter, verse, notes, period)
+        except (sqlite3.Error, OSError):
+            st.caption("El índice de Bibliotheca no está disponible en este momento.")
+            return
+        if not results:
+            return
+        if results["parallels"]:
+            links = [f'<a href="{url}" target="_blank" rel="noopener noreferrer">{name} ↗</a>'
+                     for name, url in results["parallels"]]
+            st.html("Vulgata en paralelo con " + " &nbsp;·&nbsp; ".join(links))
+        if results["cited"] or results["scripture"]:
+            st.markdown("**Referencias de las notas de Straubinger**")
+            for item in results["cited"]:
+                display_bibliotheca_passage(item)
+            if results["scripture"]:
+                links = [
+                    f'<a href="?ref={ref}" target="_blank" rel="noopener noreferrer">{html_mod.escape(label)}</a>'
+                    for label, ref in results["scripture"]
+                ]
+                st.html("Biblia · " + " &nbsp;·&nbsp; ".join(links))
+        inbound = results["inbound"]
+        if inbound:
+            st.markdown(f"**Pasajes que citan o comentan este versículo ({len(inbound)})**")
+            limit = st.session_state["top_k"]
+            if len(inbound) > limit and st.checkbox("Mostrar todas las citas", key="_library_all"):
+                limit = len(inbound)
+            for item in inbound[:limit]:
+                display_bibliotheca_passage(item)
+        else:
+            st.caption("No hay citas explícitas de este versículo en el período seleccionado.")
+        if inbound or results["cited"] or results["parallels"]:
+            st.caption("Para abrir los textos completos, inicia Bibliotheca en el puerto 8765.")
+
+
 def render_tab_versiculo(bible_id, books):
     st.header("Explorador de versiculo")
 
@@ -585,6 +685,7 @@ def render_tab_versiculo(bible_id, books):
             display_footnotes(footnotes, book_info['abbrev'], selected_ch)
         else:
             st.caption("No hay notas para este versículo.")
+    render_bibliotheca(book_info['osis'], selected_ch, selected_v, footnotes)
     if not verse_data:
         return
 
@@ -654,6 +755,7 @@ def _render_similar_section(bible_id, book_id, chapter, verse, use_context, excl
 
 def main():
     init_state()
+    open_reference()
     # Apply navigation before creating the keyed widgets, including for links
     # clicked inside the verse explorer itself.
     target = st.session_state.pop('_open_verse', None)
