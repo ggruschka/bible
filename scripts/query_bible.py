@@ -8,6 +8,7 @@ full-text search, footnote retrieval, and cross-reference lookup.
 
 import sqlite3
 import os
+from pathlib import Path
 
 DB_PATH = os.path.join(os.path.dirname(__file__), '..', 'bible.db')
 C28_NAME = 'Straubinger (Corrección 28)'
@@ -16,8 +17,8 @@ _default_bid = None
 
 
 def get_conn():
-    """Get a database connection."""
-    return sqlite3.connect(os.path.abspath(DB_PATH))
+    """Readers and semantic queries must never create or modify the source."""
+    return sqlite3.connect(Path(DB_PATH).resolve().as_uri() + '?mode=ro', uri=True)
 
 
 def available_bibles():

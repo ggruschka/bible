@@ -15,6 +15,7 @@ if not exist "bible.db" (
 )
 echo Open http://127.0.0.1:8501 in your browser. Press Ctrl+C to stop the server.
 set "PYTHON=python"
+if exist "%~dp0..\.venv\Scripts\python.exe" set "PYTHON=%~dp0..\.venv\Scripts\python.exe"
 if exist "%~dp0.venv\Scripts\python.exe" set "PYTHON=%~dp0.venv\Scripts\python.exe"
 "%PYTHON%" -m streamlit run app.py --server.address=127.0.0.1 --server.port=8501 --server.headless=true --server.fileWatcherType=none --browser.serverAddress=127.0.0.1
 if errorlevel 1 pause

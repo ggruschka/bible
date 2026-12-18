@@ -8,7 +8,7 @@ The verse explorer can read an independent Bibliotheca index. When the sibling f
 
 The first filter shows works from before Vatican II. A cited verse can belong to a larger range. References to an entire chapter are kept separate from verse matches. The index matches addresses in the Corrección 28 numbering scheme. Differences between editions still need textual review.
 
-With the optional library installed use its **Start Study.cmd** launcher for both readers, or start them separately on loopback ports 8501 and 8765. The URL [1 Corinthians 15:51](http://127.0.0.1:8501/?ref=1Cor.15.51) opens the default edition's verse explorer. Use [the chapter](http://127.0.0.1:8501/?ref=1Cor.15) for context.
+With the optional library installed, **Start Study.cmd** opens the merged [Biblia view](http://127.0.0.1:8765/#biblia/1Cor.15.51) in Bibliotheca. It reads these scripts, the two editions, notes and semantic indexes directly. The original Streamlit app remains available with **Start Bible.cmd**, or run `python study.py --legacy` from Bibliotheca for both ports. The original URL [1 Corinthians 15:51](http://127.0.0.1:8501/?ref=1Cor.15.51) opens the standalone explorer. Use [the chapter](http://127.0.0.1:8501/?ref=1Cor.15) for context.
 
 ## Current Data
 
